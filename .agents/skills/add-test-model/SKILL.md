@@ -159,3 +159,10 @@ See `references/manifest-and-snapshot-schema.md` for complete schema specificati
    python3 tools/ci/report-tested-models.py <format>
    ```
    Ensures the new model is properly enumerated, sizes and SHA-256 hashes match, and formatted Markdown tables are emitted.
+
+
+---
+
+## 3. Analysis (weight statistics) fixtures
+
+Fixtures used to validate `DotNodeViewer.Analysis` numerics follow the same tiers and the same never-regenerate-from-C# rule, but their ground truth is a NumPy-computed `<stem>.truth.json` of per-tensor statistics produced by `tools/model-gen/stats/`. See `.agents/skills/add-analysis-feature/SKILL.md`. Out-of-scope fixture ideas are filed as GitHub issues (`.agents/skills/github-issue-tracking/SKILL.md`).

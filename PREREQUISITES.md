@@ -26,6 +26,9 @@ This document specifies all required SDKs, system libraries, Python toolchains, 
     dotnet tool install -g docfx
     ```
 
+- **GitHub CLI (`gh`, used for backlog tracking from the start; see ADR 0011):**
+  - Install `gh` and authenticate once with `gh auth login` (scope `repo`). Verify with `gh auth status`. Agents use it to file, label and close issues (`.agents/skills/github-issue-tracking/SKILL.md`).
+
 ---
 
 ## 2. Avalonia Desktop Runtime Dependencies (Required from Stage S5)
