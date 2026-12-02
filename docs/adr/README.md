@@ -26,7 +26,7 @@ All agents and contributors must follow the protocol outlined in [`AGENTS.md`](.
 
 ## How to Author a New ADR
 
-1. Create a new Markdown file named `NNNN-<kebab-case-slug>.md` using the next sequential 4-digit number.
+1. Create a new Markdown file named `NNNN-<kebab-case-slug>.md` using the next sequential 4-digit number. Before picking `NNNN`, check both `docs/adr/` on `origin/main` and open PRs (`gh pr list --state open`) / `needs-adr` issues so parallel branches do not claim the same number.
 2. Structure the document with sections:
    - `# ADR NNNN: <Title>`
    - Metadata list: `- **Status:** Proposed | Accepted | Deprecated | Superseded by ADR XXXX`, `- **Date:** YYYY-MM-DD`, `- **Stage:** Sxx`
