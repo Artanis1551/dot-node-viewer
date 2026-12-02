@@ -4,6 +4,19 @@
 
 ---
 
+## Installation (.NET Global Tool)
+
+Install `DotNodeViewer.Cli` as a global `.NET 8+` tool from NuGet.org to invoke `dot-node-viewer` directly from any shell:
+
+```bash
+dotnet tool install -g DotNodeViewer.Cli
+dot-node-viewer <command> <file> [options]
+```
+
+See [**Installing NuGet Packages & Publishing Releases**](../library/nuget-packages-and-releases.md) for GitHub Packages feed instructions and SLSA provenance verification.
+
+---
+
 ## Command Dispatch Architecture
 
 ```mermaid
@@ -179,20 +192,20 @@ Subgraph [0] 'main':
     - StatefulPartitionedCall_1:0: Int8 [1, 3]
 
   [Delegate Expansion] 'CUSTOM(ethos-u)_0' (ethos-u) -> CUSTOM(ethos-u)_0 (Ethos-U55-128):
-    Synthesized Nodes:   91
-    Synthesized Tensors: 209
-    DMA Operations:      19
+    Synthesized Nodes:   36
+    Synthesized Tensors: 55
+    DMA Operations:      2
     Operator Distribution:
-      - NPU_MUL: 27
-      - NPU_MAXPOOL: 21
-      - NPU_DMA: 19
+      - NPU_MUL: 11
       - NPU_SUB: 6
       - NPU_ADD: 5
       - NPU_AVGPOOL: 3
-      - NPU_CONV: 3
-      - NPU_DEPTHWISE: 2
+      - NPU_CONV: 2
+      - NPU_DMA: 2
       - NPU_SHR: 2
       - NPU_CLZ: 1
+      - NPU_DEPTHWISE: 1
+      - NPU_MAXPOOL: 1
       - NPU_REDUCE_SUM: 1
       - NPU_SHL: 1
 ```

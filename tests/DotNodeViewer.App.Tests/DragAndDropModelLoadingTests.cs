@@ -25,7 +25,7 @@ public sealed class DragAndDropModelLoadingTests
     private static string ResolveFixturePath(string relative)
     {
         string? dir = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "dot-node-viewer.slnx")))
+        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "dot-node-viewer.sln")))
         {
             dir = Path.GetDirectoryName(dir);
         }
@@ -73,7 +73,8 @@ public sealed class DragAndDropModelLoadingTests
         string[] validExecuTorch = ["model.pte"];
         string[] validPyTorch = ["weights.pt", "model.pt2", "legacy.pth"];
         string[] validKeras = ["network.keras", "legacy.h5"];
-        string[] mixedCase = ["MODEL.ONNX", "GRAPH.TFLITE"];
+        string[] validMlir = ["stablehlo.mlir", "compiled.mlirbc"];
+        string[] mixedCase = ["MODEL.ONNX", "GRAPH.TFLITE", "KERNEL.MLIR", "MODULE.MLIRBC"];
 
         await Assert.That(MainWindowViewModel.CanAcceptFiles(validSingle)).IsTrue();
         await Assert.That(MainWindowViewModel.CanAcceptFiles(validMultiple)).IsTrue();
@@ -81,6 +82,7 @@ public sealed class DragAndDropModelLoadingTests
         await Assert.That(MainWindowViewModel.CanAcceptFiles(validExecuTorch)).IsTrue();
         await Assert.That(MainWindowViewModel.CanAcceptFiles(validPyTorch)).IsTrue();
         await Assert.That(MainWindowViewModel.CanAcceptFiles(validKeras)).IsTrue();
+        await Assert.That(MainWindowViewModel.CanAcceptFiles(validMlir)).IsTrue();
         await Assert.That(MainWindowViewModel.CanAcceptFiles(mixedCase)).IsTrue();
     }
 
@@ -293,22 +295,19 @@ public sealed class DragAndDropModelLoadingTests
     [Test]
     public async Task MainView_ProcessDropAsync_LoadsModelAndClearsOverlay()
     {
-        Window window = null!;
-        MainView view = null!;
         MainWindowViewModel vm = new();
         string path = ResolveFixturePath("onnx/tiny_mlp.onnx");
-        IStorageFile file = null!;
 
         await HeadlessAppSession.DispatchAsync(async () =>
         {
-            window = new Window();
-            file = await GetStorageFileAsync(window, path);
-            view = new MainView { DataContext = vm };
+            Window window = new();
+            IStorageFile file = await GetStorageFileAsync(window, path);
+            MainView view = new() { DataContext = vm };
             vm.SetDropTargetState(isActive: true, isValid: true);
-        });
 
-        DragEventArgs dropArgs = CreateDragEventArgs(DragDrop.DropEvent, [file], view);
-        await view.ProcessDropAsync(dropArgs);
+            DragEventArgs dropArgs = CreateDragEventArgs(DragDrop.DropEvent, [file], view);
+            await view.ProcessDropAsync(dropArgs);
+        });
 
         await Assert.That(vm.IsDropTargetActive).IsFalse();
         await Assert.That(vm.HasModel).IsTrue();
@@ -368,26 +367,25 @@ public sealed class DragAndDropModelLoadingTests
     public async Task MainView_ProcessDropAsync_WithFileNamesFallback_LoadsModel()
     {
         MainWindowViewModel vm = new();
-        MainView view = null!;
         string path = ResolveFixturePath("onnx/tiny_mlp.onnx");
 
-        await HeadlessAppSession.Dispatch(() =>
+        await HeadlessAppSession.DispatchAsync(async () =>
         {
-            view = new MainView { DataContext = vm };
+            MainView view = new() { DataContext = vm };
             vm.SetDropTargetState(isActive: true, isValid: true);
-        });
 
 #pragma warning disable CS0618
-        DataObject data = new();
-        data.Set(DataFormats.FileNames, new[] { path });
+            DataObject data = new();
+            data.Set(DataFormats.FileNames, new[] { path });
 
-        DragEventArgs dropArgs = new(DragDrop.DropEvent, data, view, new Point(0, 0), KeyModifiers.None)
-        {
-            Source = view
-        };
+            DragEventArgs dropArgs = new(DragDrop.DropEvent, data, view, new Point(0, 0), KeyModifiers.None)
+            {
+                Source = view
+            };
 #pragma warning restore CS0618
 
-        await view.ProcessDropAsync(dropArgs);
+            await view.ProcessDropAsync(dropArgs);
+        });
 
         await Assert.That(vm.IsDropTargetActive).IsFalse();
         await Assert.That(vm.HasModel).IsTrue();
