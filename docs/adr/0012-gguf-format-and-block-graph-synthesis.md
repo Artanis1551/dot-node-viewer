@@ -1,4 +1,4 @@
-# ADR 0009: GGUF Format Support, Block-Quantized Tensor Encoding, and Block-Level Graph Synthesis
+# ADR 0012: GGUF Format Support, Block-Quantized Tensor Encoding, and Block-Level Graph Synthesis
 
 - **Status:** Accepted
 - **Date:** 2026-11-26

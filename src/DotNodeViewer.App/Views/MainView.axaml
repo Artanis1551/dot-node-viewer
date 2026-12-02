@@ -383,6 +383,7 @@
                 <TextBlock Text="Keras (.keras, .h5)" />
               </Border>
               <Border Classes="format-pill">
+                <TextBlock Text="MLIR (.mlir, .mlirbc)" />
                 <TextBlock Text="GGUF (.gguf)" />
               </Border>
             </WrapPanel>
@@ -705,6 +706,7 @@
                     <TextBlock Text="Keras (.keras, .h5)" />
                   </Border>
                   <Border Classes="format-pill">
+                    <TextBlock Text="MLIR (.mlir, .mlirbc)" />
                     <TextBlock Text="GGUF (.gguf)" />
                   </Border>
                 </WrapPanel>

@@ -2,8 +2,11 @@
 
 [![CI](https://github.com/Artanis1551/dot-node-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/Artanis1551/dot-node-viewer/actions/workflows/ci.yml)
 [![Documentation](https://github.com/Artanis1551/dot-node-viewer/actions/workflows/docs.yml/badge.svg)](https://artanis1551.github.io/dot-node-viewer/)
+[![NuGet DotNodeViewer.Core](https://img.shields.io/nuget/v/DotNodeViewer.Core.svg?label=NuGet%20Core)](https://www.nuget.org/packages/DotNodeViewer.Core/)
+[![NuGet DotNodeViewer.Layout](https://img.shields.io/nuget/v/DotNodeViewer.Layout.svg?label=NuGet%20Layout)](https://www.nuget.org/packages/DotNodeViewer.Layout/)
+[![NuGet DotNodeViewer.Cli](https://img.shields.io/nuget/v/DotNodeViewer.Cli.svg?label=NuGet%20Cli)](https://www.nuget.org/packages/DotNodeViewer.Cli/)
 
-**`dot-node-viewer`** is a high-performance, NativeAOT- and WebAssembly-compatible `.NET 10` rewrite of [Netron](https://github.com/lutzroeder/netron), split into reusable pure-C# libraries for neural network graph extraction (`DotNodeViewer.Core`) and layered graph layout (`DotNodeViewer.Layout`), paired with a cross-platform Avalonia visualizer (`DotNodeViewer.App`, `DotNodeViewer.Desktop`, `DotNodeViewer.Browser`) and CLI tool (`DotNodeViewer.Cli`).
+**`dot-node-viewer`** is a high-performance, NativeAOT- and WebAssembly-compatible `.NET 8` rewrite of [Netron](https://github.com/lutzroeder/netron), split into reusable pure-C# libraries for neural network graph extraction (`DotNodeViewer.Core`) and layered graph layout (`DotNodeViewer.Layout`), paired with a cross-platform Avalonia visualizer (`DotNodeViewer.App`, `DotNodeViewer.Desktop`, `DotNodeViewer.Browser`) and CLI tool (`DotNodeViewer.Cli`).
 
 📖 **Live Documentation & API Reference:** [https://artanis1551.github.io/dot-node-viewer/](https://artanis1551.github.io/dot-node-viewer/)  
 🚀 **Live WebAssembly Demo App:** [https://artanis1551.github.io/dot-node-viewer/demo/](https://artanis1551.github.io/dot-node-viewer/demo/)
@@ -28,13 +31,13 @@
 ## Solution Structure
 
 ```text
-dot-node-viewer.slnx
+dot-node-viewer.sln
 ├── src/
 │   ├── DotNodeViewer.Core/       # Pure C# Unified Graph IR + format detectors & streaming readers
 │   ├── DotNodeViewer.Layout/     # Pure C# Sugiyama/dagre layered graph layout (depends ONLY on Core)
 │   ├── DotNodeViewer.App/        # Shared Avalonia UI, ViewModels, GraphCanvas, Themes (depends on Core + Layout)
 │   ├── DotNodeViewer.Desktop/    # Cross-platform desktop executable (Linux / macOS / Windows)
-│   └── DotNodeViewer.Browser/    # WebAssembly (net10.0-browser) head
+│   └── DotNodeViewer.Browser/    # WebAssembly (net8.0, browser-wasm) head
 ├── tools/
 │   ├── DotNodeViewer.Cli/        # CLI tool: detect, inspect, snapshot
 │   └── model-gen/                # Deterministic Python scripts + pinned requirements (onnx/, tf/, torch/)
@@ -60,6 +63,7 @@ dot-node-viewer.slnx
 | [**PyTorch (`state_dict` & TorchScript)**](docs/site/articles/formats/pytorch.md) | `.pt`, `.pth` | `pytorch` | PKZIP container, safe `PickleMachine` VM (protocols 2–5, zero reflection), TorchScript Python AST mini-parser with module inlining, scripted `if` control flow fallback, hierarchical `state_dict` parameter grouping, and lazy weight slicing | **Supported (S08)** |
 | [**PyTorch ExportedProgram**](docs/site/articles/formats/pytorch.md#pytorch-2-exportedprogram-pt2) | `.pt2` | `pytorch-pt2` | `torch.export` PKZIP archive, `ExportedProgram` JSON schema, ATen operators, symbolic `SymInt` dimensions & `range_constraints`, parameter/buffer initializer isolation, and zero-allocation lazy stored weight slicing | **Supported (S09)** |
 | [**Keras v3 & Legacy HDF5**](docs/site/articles/formats/keras.md) | `.keras`, `.h5` | `keras` | Keras v3 PKZIP archive (`config.json` + `model.weights.h5`), legacy HDF5 `.h5` (`model_config`), pure C# `Hdf5File` reader over `RandomAccessSource`, Sequential and Functional graphs with residual skip connections, weights-only fallback, and contiguous dataset lazy slicing | **Supported (S10)** |
+| [**MLIR (Textual & Bytecode)**](docs/site/articles/formats/mlir.md) | `.mlir`, `.mlirbc` | `mlir` | Streaming LLVM MLIR Bytecode (`ML\xEFR`) & textual assembly across StableHLO/VHLO, TOSA, Torch-MLIR (`torch.quantized_decomposed`, `torch.torchao`), Triton (`tt.*`), IREE, and Linalg; nested region subgraphs, `UInt128` shape overflow guard, single-`?` dim inference, and lazy `kResource` slicing | **Supported (W13)** |
 | [**GGUF**](docs/site/articles/formats/gguf.md) | `.gguf` | `gguf` | Streaming GGUF v1–v3 (LE/BE) header & metadata scanner, bounded tokenizer array summarization, GGML block-quantized type catalog (`Q4_0`–`Q8_K`, `IQ*`, `TQ*`, `MXFP4`), hierarchical LLM/MoE/SSM/Engram/audio block synthesis with drill-down subgraphs, and zero-allocation lazy weight slicing | **Supported (W12)** |
 | [**Arm Ethos-U NPU Delegate**](docs/site/articles/formats/ethos-u.md) | *(embedded in `.tflite` / `.pte`)* | `ethos-u` | On-demand hardware microcode decompilation for Ethos-U55/U65/U85, Vela `COP1` & driver payload `ETHU` readers, zero-allocation command stream decoder, register state machine, last-writer-wins address dataflow edge inference, and raw disassembly listing | **Supported (W01)** |
 
@@ -67,7 +71,7 @@ dot-node-viewer.slnx
 
 ## Core Library (`DotNodeViewer.Core`) Overview
 
-`DotNodeViewer.Core` can be embedded directly in any .NET 10 application, CLI tool, or WebAssembly app to inspect neural network topologies:
+`DotNodeViewer.Core` can be embedded directly in any .NET 8+ application, CLI tool, or WebAssembly app to inspect neural network topologies:
 
 ```csharp
 using DotNodeViewer.Core.Abstractions;
@@ -164,7 +168,7 @@ dotnet run --project src/DotNodeViewer.Desktop -c Release -- tests/DotNodeViewer
 
 ## WebAssembly Visualizer (`DotNodeViewer.Browser`)
 
-`DotNodeViewer.Browser` is the browser WebAssembly (`net10.0-browser`) head running completely client-side in the browser via Avalonia 11 for WebAssembly. It requires no backend server, preserving complete model privacy by parsing topologies and inspecting tensor slices locally in the browser sandbox.
+`DotNodeViewer.Browser` is the browser WebAssembly (`net8.0`, `browser-wasm`) head running completely client-side in the browser via Avalonia 11 for WebAssembly. It requires no backend server, preserving complete model privacy by parsing topologies and inspecting tensor slices locally in the browser sandbox.
 
 - **Shared UI & Logic:** Hosts the shared `MainView` with 100% feature parity with the desktop application (pan/zoom canvas, categorized search, weight inspector, subgraph drilldown, and minimap).
 - **Safe Browser Streaming (`BrowserStreamAdapter`):** Implements a chunked streaming adapter using `ArrayPool<byte>.Shared` and a configurable 512 MB memory guard to prevent browser tab out-of-memory crashes on oversized models.
@@ -174,7 +178,7 @@ dotnet run --project src/DotNodeViewer.Desktop -c Release -- tests/DotNodeViewer
 dotnet publish src/DotNodeViewer.Browser -c Release -r browser-wasm
 
 # Serve locally at http://localhost:8080
-python3 -m http.server 8080 --directory src/DotNodeViewer.Browser/bin/Release/net10.0/browser-wasm/AppBundle
+python3 -m http.server 8080 --directory src/DotNodeViewer.Browser/bin/Release/net8.0/browser-wasm/AppBundle
 ```
 
 ---
@@ -210,30 +214,47 @@ Neural networks compiled with the Arm Vela compiler (`.tflite`) or lowered via E
 
 ---
 
-## NuGet Packages
+## NuGet Packages & Automated Releases
 
-The core model parsing and layout engines are published as independent, AOT-compatible NuGet packages:
+The core model parsing, layout engines, and CLI tool are packaged as independent, AOT-compatible NuGet packages with centralized SemVer versioning (`Directory.Build.props`), Source Link, `.snupkg` symbols, and SLSA build provenance:
 
-* **`DotNodeViewer.Core`**: Pure C# Unified Graph IR, streaming readers for ONNX, TFLite, ExecuTorch, PyTorch, Keras, and GGUF, plus lazy tensor data loaders.
-* **`DotNodeViewer.Layout`**: Pure C# Sugiyama-style layered graph layout engine for neural network topologies.
+* **`DotNodeViewer.Core`**: Pure C# Unified Graph IR, format detectors, streaming readers for ONNX, TFLite, ExecuTorch, PyTorch, Keras, MLIR and GGUF, plus lazy tensor data loaders.
+* **`DotNodeViewer.Layout`**: Pure C# Sugiyama-style layered graph layout engine and spatial grid index for neural network topologies.
+* **`DotNodeViewer.Cli`**: Cross-platform `.NET 8` Global Tool (`dot-node-viewer`) for format detection, graph inspection, golden snapshots, and NPU command stream disassembly.
 
 ```bash
-# Pack NuGet packages
-dotnet pack src/DotNodeViewer.Core -c Release
-dotnet pack src/DotNodeViewer.Layout -c Release
-
-# Install in your project
+# Install libraries in your .NET 8+ project (from NuGet.org)
 dotnet add package DotNodeViewer.Core
 dotnet add package DotNodeViewer.Layout
+
+# Install CLI as a .NET Global Tool
+dotnet tool install -g DotNodeViewer.Cli
+
+# Pack NuGet packages locally
+dotnet pack src/DotNodeViewer.Core -c Release -o ./artifacts/packages
+dotnet pack src/DotNodeViewer.Layout -c Release -o ./artifacts/packages
+dotnet pack tools/DotNodeViewer.Cli -c Release -o ./artifacts/packages
+
+# Cut and verify a SemVer release tag (maintainers)
+./tools/tag-release.sh --dry-run 0.12.0
 ```
+
+Packages are automatically verified, attested (`actions/attest-build-provenance`), and published to **NuGet.org**, **GitHub Packages**, and **GitHub Releases** on `v*` tag pushes via `.github/workflows/publish-nuget.yml`. See the [NuGet Packages & Releases Guide](docs/site/articles/library/nuget-packages-and-releases.md) for GitHub Packages setup and provenance verification.
 
 ---
 
 ## CLI Tool (`DotNodeViewer.Cli`)
 
-`DotNodeViewer.Cli` provides commands for inspecting model files, disassembling embedded NPU command streams, and generating golden regression snapshots:
+`DotNodeViewer.Cli` can be installed globally (`dotnet tool install -g DotNodeViewer.Cli`, exposing `dot-node-viewer`) or executed directly from source via `dotnet run`:
 
 ```bash
+# Using the installed global tool
+dot-node-viewer detect <path-to-model>
+dot-node-viewer inspect <path-to-model> --expand-delegates
+dot-node-viewer cmdstream <path-to-model> [--node <name>]
+dot-node-viewer snapshot <path-to-model> --id <model-id>
+
+# Or running directly from source:
 # Detect a model file's format ID from its header / container entries
 dotnet run --project tools/DotNodeViewer.Cli -c Release -- detect <path-to-model>
 
@@ -261,10 +282,10 @@ See [`PREREQUISITES.md`](PREREQUISITES.md) for full development machine setup in
 dotnet tool restore
 
 # Build entire solution in Release mode (zero warnings allowed)
-dotnet build dot-node-viewer.slnx -c Release
+dotnet build dot-node-viewer.sln -c Release
 
 # Run all TUnit tests on Microsoft.Testing.Platform
-dotnet test --solution dot-node-viewer.slnx -c Release
+dotnet test dot-node-viewer.sln -c Release
 
 # Publish NativeAOT CLI binary to verify AOT & trimming compliance
 dotnet publish tools/DotNodeViewer.Cli -c Release -p:PublishAot=true
@@ -291,6 +312,7 @@ dotnet tool run docfx docs/site/docfx.json --serve
   - [Reference: Arm Ethos-U NPU Delegate](docs/site/articles/formats/ethos-u.md)
   - [Reference: CLI Tool (`DotNodeViewer.Cli`)](docs/site/articles/cli/reference.md)
   - [Reference: Domain Glossary](docs/site/articles/glossary.md)
+  - [How-To: Installing NuGet Packages & Releasing](docs/site/articles/library/nuget-packages-and-releases.md)
   - [How-To: Visualizer User Guide](docs/site/articles/visualizer/user-guide.md)
   - [How-To: Inspecting Arm Ethos-U Delegates](docs/site/articles/visualizer/inspecting-ethos-u-delegates.md)
   - [How-To: Running in the Browser (WebAssembly)](docs/site/articles/visualizer/webassembly.md)

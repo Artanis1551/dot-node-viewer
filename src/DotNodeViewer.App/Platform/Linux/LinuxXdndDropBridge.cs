@@ -231,7 +231,7 @@ public sealed class LinuxXdndDropBridge : IDisposable
                 Dispatcher.UIThread.Post(() => _viewModel.SetDropTargetState(
                     isActive: true,
                     isValid: isValid,
-                    feedbackMessage: isValid ? null : "Unsupported format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .gguf"));
+                    feedbackMessage: isValid ? null : "Unsupported format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .mlir, .mlirbc, .gguf"));
             }
             else
             {
@@ -345,7 +345,7 @@ public sealed class LinuxXdndDropBridge : IDisposable
                 Dispatcher.UIThread.Post(() => _viewModel.SetDropTargetState(
                     isActive: true,
                     isValid: false,
-                    feedbackMessage: "Unsupported format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .gguf"));
+                    feedbackMessage: "Unsupported format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .mlir, .mlirbc, .gguf"));
             }
         }
         else
@@ -354,7 +354,7 @@ public sealed class LinuxXdndDropBridge : IDisposable
             Dispatcher.UIThread.Post(() => _viewModel.SetDropTargetState(
                 isActive: true,
                 isValid: isValid,
-                feedbackMessage: isValid ? null : "Unsupported format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .gguf"));
+                feedbackMessage: isValid ? null : "Unsupported format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .mlir, .mlirbc, .gguf"));
 
             if (_lastPositionSource != IntPtr.Zero)
             {

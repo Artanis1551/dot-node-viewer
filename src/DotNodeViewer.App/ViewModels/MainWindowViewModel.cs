@@ -333,6 +333,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         ".pt2",
         ".keras",
         ".h5",
+        ".mlir",
+        ".mlirbc",
         ".gguf"
     ];
 
@@ -410,7 +412,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IsDropTargetValid = isValid;
         DropTargetFeedbackMessage = feedbackMessage ?? (isValid
             ? "Release file to inspect neural network architecture"
-            : "Unsupported format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .gguf");
+            : "Unsupported format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .mlir, .mlirbc, .gguf");
     }
 
     /// <summary>
@@ -531,7 +533,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (primary is null)
         {
             HasError = true;
-            ErrorMessage = "Unsupported file format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .gguf";
+            ErrorMessage = "Unsupported file format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .mlir, .mlirbc, .gguf";
             StatusText = ErrorMessage;
             SetDropTargetState(isActive: true, isValid: false, feedbackMessage: ErrorMessage);
             ScheduleInvalidDropDismissal(cancellationToken);
@@ -551,28 +553,28 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
                 if (!string.IsNullOrWhiteSpace(candidate))
                 {
-                    await LoadModelAsync(candidate, cancellationToken).ConfigureAwait(false);
+                    await LoadModelAsync(candidate, cancellationToken).ConfigureAwait(true);
                     return;
                 }
             }
             else
             {
-                await foreach (IStorageItem child in folder.GetItemsAsync().WithCancellation(cancellationToken).ConfigureAwait(false))
+                await foreach (IStorageItem child in folder.GetItemsAsync().WithCancellation(cancellationToken).ConfigureAwait(true))
                 {
                     if (child is IStorageFile file && IsSupportedModelExtension(Path.GetExtension(child.Name)))
                     {
-                        await using Stream source = await file.OpenReadAsync().ConfigureAwait(false);
+                        await using Stream source = await file.OpenReadAsync().ConfigureAwait(true);
                         MemoryStream seekable = await BrowserStreamAdapter.CreateSeekableStreamAsync(
                             source,
                             file.Name,
-                            cancellationToken: cancellationToken).ConfigureAwait(false);
+                            cancellationToken: cancellationToken).ConfigureAwait(true);
 
                         byte[] buffer = seekable.ToArray();
                         await LoadModelStreamAsync(
                             seekable,
                             file.Name,
                             streamFactory: BrowserStreamAdapter.CreateStreamFactory(buffer),
-                            cancellationToken: cancellationToken).ConfigureAwait(false);
+                            cancellationToken: cancellationToken).ConfigureAwait(true);
                         return;
                     }
                 }
@@ -590,25 +592,25 @@ public sealed partial class MainWindowViewModel : ObservableObject
         string? localPath = primary.TryGetLocalPath();
         if (!string.IsNullOrWhiteSpace(localPath))
         {
-            await LoadModelAsync(localPath, cancellationToken).ConfigureAwait(false);
+            await LoadModelAsync(localPath, cancellationToken).ConfigureAwait(true);
             return;
         }
 
         // WebAssembly / Browser stream fallback
         if (primary is IStorageFile storageFile)
         {
-            await using Stream source = await storageFile.OpenReadAsync().ConfigureAwait(false);
+            await using Stream source = await storageFile.OpenReadAsync().ConfigureAwait(true);
             MemoryStream seekable = await BrowserStreamAdapter.CreateSeekableStreamAsync(
                 source,
                 storageFile.Name,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken).ConfigureAwait(true);
 
             byte[] buffer = seekable.ToArray();
             await LoadModelStreamAsync(
                 seekable,
                 storageFile.Name,
                 streamFactory: BrowserStreamAdapter.CreateStreamFactory(buffer),
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken).ConfigureAwait(true);
         }
     }
 
@@ -630,7 +632,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (primary is null)
         {
             HasError = true;
-            ErrorMessage = "Unsupported file format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .gguf";
+            ErrorMessage = "Unsupported file format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .mlir, .mlirbc, .gguf";
             StatusText = ErrorMessage;
             SetDropTargetState(isActive: true, isValid: false, feedbackMessage: ErrorMessage);
             ScheduleInvalidDropDismissal(cancellationToken);
@@ -647,7 +649,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
             if (!string.IsNullOrWhiteSpace(candidate))
             {
-                await LoadModelAsync(candidate, cancellationToken).ConfigureAwait(false);
+                await LoadModelAsync(candidate, cancellationToken).ConfigureAwait(true);
                 return;
             }
 
@@ -659,7 +661,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        await LoadModelAsync(primary, cancellationToken).ConfigureAwait(false);
+        await LoadModelAsync(primary, cancellationToken).ConfigureAwait(true);
     }
 
     private void ScheduleInvalidDropDismissal(CancellationToken cancellationToken)
@@ -1076,7 +1078,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
 
         string prefix = SelectedNodeTitle;
-        string title = !string.IsNullOrWhiteSpace(prefix) ? $"{prefix}: {subgraph.Name}" : subgraph.Name;
+        string title = !string.IsNullOrWhiteSpace(prefix) && !subgraph.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? $"{prefix}: {subgraph.Name}"
+            : subgraph.Name;
         Breadcrumbs.Add(new SubgraphBreadcrumbItem(title, subgraph, isCurrent: true));
 
         SelectSubgraphInternal(subgraph);
@@ -1485,6 +1489,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 if (opName.Contains("xnnpack", StringComparison.OrdinalIgnoreCase))
                 {
                     delegateText = "Delegate: XNNPACK";
+                }
+                else if (opName.Contains("ethos-u", StringComparison.OrdinalIgnoreCase)
+                    || opName.Contains("ethosu", StringComparison.OrdinalIgnoreCase))
+                {
+                    delegateText = "Delegate: Ethos-U";
                 }
                 else if (delegateText is null && opName.Contains("delegate", StringComparison.OrdinalIgnoreCase))
                 {

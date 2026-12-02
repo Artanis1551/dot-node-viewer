@@ -22,9 +22,9 @@ public sealed class MainWindowViewModelTests
         await Assert.That(vm.StatusText).IsEqualTo("Ready");
         await Assert.That(vm.Title).IsEqualTo("dot-node-viewer");
         await Assert.That(vm.IsDarkTheme).IsTrue();
-        await Assert.That(vm.Inputs).IsEmpty();
-        await Assert.That(vm.Outputs).IsEmpty();
-        await Assert.That(vm.OperatorCategories).IsEmpty();
+        await Assert.That(vm.Inputs.Count).IsEqualTo(0);
+        await Assert.That(vm.Outputs.Count).IsEqualTo(0);
+        await Assert.That(vm.OperatorCategories.Count).IsEqualTo(0);
     }
 
     [Test]
@@ -42,9 +42,9 @@ public sealed class MainWindowViewModelTests
         await Assert.That(vm.TotalNodeCount).IsGreaterThan(0);
         await Assert.That(vm.TotalEdgeCount).IsGreaterThan(0);
         await Assert.That(vm.CurrentLayout).IsNotNull();
-        await Assert.That(vm.Inputs).IsNotEmpty();
-        await Assert.That(vm.Outputs).IsNotEmpty();
-        await Assert.That(vm.OperatorCategories).IsNotEmpty();
+        await Assert.That(vm.Inputs.Count).IsGreaterThan(0);
+        await Assert.That(vm.Outputs.Count).IsGreaterThan(0);
+        await Assert.That(vm.OperatorCategories.Count).IsGreaterThan(0);
         await Assert.That(vm.RecentFiles).Contains(Path.GetFullPath(path));
     }
 
@@ -238,13 +238,27 @@ public sealed class MainWindowViewModelTests
 
         // Breadcrumb and NPU inferred state
         await Assert.That(vm.Breadcrumbs.Count).IsEqualTo(2);
+        await Assert.That(vm.Breadcrumbs[1].Name).IsEqualTo("CUSTOM(ethos-u)_0 (Ethos-U55-128)");
         await Assert.That(vm.CanNavigateBackSubgraph).IsTrue();
         await Assert.That(vm.IsInferredNpuSubgraph).IsTrue();
         await Assert.That(vm.SelectedSubgraph?.Name).Contains("Ethos-U");
 
-        // The synthesized graph should have NPU ops
+        // The synthesized graph should have NPU ops and full visual edge connectivity
         await Assert.That(vm.CurrentLayout).IsNotNull();
         await Assert.That(vm.CurrentLayout!.Nodes.Count).IsGreaterThan(0);
+        await Assert.That(vm.CurrentLayout.Edges.Count).IsGreaterThan(0);
+
+        var connectedIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var edge in vm.CurrentLayout.Edges)
+        {
+            connectedIds.Add(edge.Layout.SourceNodeId);
+            connectedIds.Add(edge.Layout.TargetNodeId);
+        }
+
+        foreach (VisualNode vn in vm.CurrentLayout.Nodes)
+        {
+            await Assert.That(connectedIds.Contains(vn.Id)).IsTrue();
+        }
 
         // Select an NPU operation node (excluding input/output terminal pills)
         VisualNode? npuVisualNode = vm.CurrentLayout.Nodes.FirstOrDefault(n => n.GraphNode is not null);
@@ -295,7 +309,7 @@ public sealed class MainWindowViewModelTests
     private static string ResolveFixturePath(string relative)
     {
         string? dir = AppContext.BaseDirectory;
-        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "dot-node-viewer.slnx")))
+        while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "dot-node-viewer.sln")))
         {
             dir = Path.GetDirectoryName(dir);
         }

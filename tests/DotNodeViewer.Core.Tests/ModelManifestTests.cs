@@ -73,6 +73,13 @@ public sealed class ModelManifestTests
         ModelFixtureLoader.LoadManifest().Models.Where(m => m.Format == "keras");
 
     /// <summary>
+    /// Enumerates all MLIR model entries registered in <c>Fixtures/models.manifest.json</c>.
+    /// </summary>
+    /// <returns>The sequence of registered MLIR <see cref="ModelManifestEntry"/> instances.</returns>
+    public static IEnumerable<ModelManifestEntry> GetRegisteredMlirModels() =>
+        ModelFixtureLoader.LoadManifest().Models.Where(m => m.Format == "mlir");
+
+    /// <summary>
     /// Enumerates all GGUF model entries registered in <c>Fixtures/models.manifest.json</c>.
     /// </summary>
     /// <returns>The sequence of registered GGUF <see cref="ModelManifestEntry"/> instances.</returns>
@@ -107,6 +114,11 @@ public sealed class ModelManifestTests
     [Test]
     [MethodDataSource(nameof(GetRegisteredKerasModels))]
     public async Task ParseRegisteredKerasModel_MatchesExpectedTopology(ModelManifestEntry entry) =>
+        await AssertModelMatchesExpectedTopologyAsync(entry);
+
+    [Test]
+    [MethodDataSource(nameof(GetRegisteredMlirModels))]
+    public async Task ParseRegisteredMlirModel_MatchesExpectedTopology(ModelManifestEntry entry) =>
         await AssertModelMatchesExpectedTopologyAsync(entry);
 
     [Test]

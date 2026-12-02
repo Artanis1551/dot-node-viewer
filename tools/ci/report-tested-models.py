@@ -34,6 +34,7 @@ def main() -> None:
         "pytorch-pt2": "PyTorch .pt2",
         "keras": "Keras",
         "gguf": "GGUF",
+        "mlir": "MLIR",
     }
     format_label = display_names.get(target_format, target_format.upper())
 

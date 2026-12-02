@@ -24,6 +24,7 @@ Every stage agent MUST read this file before starting work and append a completi
 | **W02** | [`W02-visual-subgraph-layout-spatial-indexing.md`](../wishes/W02-visual-subgraph-layout-spatial-indexing.md) | `refactor/visual-subgraph-layout-spatial-indexing` | Complete | Embedded zero-alloc bitset `SpatialGridIndex`, eager immutable `PositionedEdge.Bounds`, thread-safe 1-hop adjacency, `GraphCanvas` buffer reuse, tests & docs |
 | **W03** | [`W03-zero-allocation-model-probe-and-zip-directory.md`](../wishes/W03-zero-allocation-model-probe-and-zip-directory.md) | `refactor/W03-zero-allocation-model-probe` | Complete | Unified `ModelProbe` and `ZipDirectory` into zero-allocation single-pass probing seam (PR #13, `0e5fbe3`) |
 | **W07** | [`W07-github-pages-documentation-deployment.md`](../wishes/W07-github-pages-documentation-deployment.md) | `infra/github-pages-docs-deployment` | Complete | Automated DocFX & WebAssembly deployment via GitHub Pages (`.github/workflows/docs.yml`), `.nojekyll`, co-hosted `/demo/` |
+| **W13** | [`W13-mlir-format-support.md`](../wishes/W13-mlir-format-support.md) | `feature/mlir-format-support` | Complete | MLIR Bytecode (`.mlirbc`) & Textual (`.mlir`) detection and parsing across StableHLO/VHLO, TOSA, Torch-MLIR, Triton, IREE, Linalg; `UInt128` overflow guard, single-`?` dim inference, ADR 0009, 5 committed fixtures & DocFX docs |
 
 ---
 
@@ -887,7 +888,7 @@ Every stage agent MUST read this file before starting work and append a completi
 ### Wish W12 — GGUF Format Support (LLM & Audio Model Graphs)
 - **Branch:** `feature/gguf-format-support` (worktree `.worktrees/W12-gguf-format-support`)
 - **Commits:**
-  - `5b5fdcd` — `W12: record ADR 0009 and extend frozen IR for GGUF format`
+  - `5b5fdcd` — `W12: record ADR 0012 (GGUF; renumbered from 0009 during merge) and extend frozen IR for GGUF format`
   - `a531056` — `W12: implement GGUF detector, binary reader, type catalog, and graph synthesizer`
   - `87d9681` — `W12: wire GGUF support into Layout, App, CI scripts, and workflows`
   - `857e46d` — `W12: add deterministic GGUF generator, test fixtures, truth files, and golden snapshots`
@@ -915,7 +916,7 @@ Every stage agent MUST read this file before starting work and append a completi
 - **`README.md` & `docs/site/` Updates:**
   - Added Diátaxis Reference & Explanation article [`docs/site/articles/formats/gguf.md`](../site/articles/formats/gguf.md).
   - Updated [`docs/site/articles/toc.yml`](../site/articles/toc.yml), [`docs/site/articles/formats/overview.md`](../site/articles/formats/overview.md), [`docs/site/articles/cli/reference.md`](../site/articles/cli/reference.md), [`docs/site/articles/visualizer/user-guide.md`](../site/articles/visualizer/user-guide.md), [`README.md`](../../README.md), [`docs/wishes/W12-gguf-format-support.md`](../wishes/W12-gguf-format-support.md), and [`docs/wishes/README.md`](../wishes/README.md).
-- **New ADRs Recorded:** [ADR 0009](../adr/0009-gguf-format-and-block-graph-synthesis.md) (plus index update in [`docs/adr/README.md`](../adr/README.md)).
+- **New ADRs Recorded:** [ADR 0012](../adr/0012-gguf-format-and-block-graph-synthesis.md) (plus index update in [`docs/adr/README.md`](../adr/README.md)).
 - **Deviations & Known Limitations:** None.
 - **Test Count:** 306 passed (`DotNodeViewer.Core.Tests`: 202, `DotNodeViewer.Layout.Tests`: 29, `DotNodeViewer.App.Tests`: 75), 0 failed, 0 skipped.
 - **Screenshots Taken:**
@@ -932,6 +933,100 @@ Every stage agent MUST read this file before starting work and append a completi
   - `dotnet run --project tools/DotNodeViewer.Cli -c Release --no-build -- inspect tests/DotNodeViewer.Core.Tests/Fixtures/gguf/tiny_llm.gguf`
   - `dotnet tool run docfx metadata docs/site/docfx.json --warningsAsErrors`
   - `dotnet tool run docfx build docs/site/docfx.json --warningsAsErrors`
+
+### Wish W10 — Automated NuGet Package Deployment & Git Tag Versioning
+- **Branch:** `infra/nuget-package-deployment` (worktree: `.worktrees/W10-nuget-package-deployment`)
+- **Commits:**
+  - `319cfb7` — `W10: centralize versioning and NuGet package metadata for Core, Layout, and Cli`
+  - `16e8110` — `W10: add SemVer release tagging helper script`
+  - `dd5677d` — `W10: add GitHub Actions NuGet release and provenance workflow`
+  - *(final commit)* — `W10: update README, Diataxis docs, wish status, and PROGRESS.md`
+- **What Was Built:**
+  - **Centralized Versioning & Packaging Metadata (`Directory.Build.props` & `.csproj` files):**
+    - Added centralized `<VersionPrefix>0.12.0</VersionPrefix>` and `<VersionSuffix>` in `Directory.Build.props`.
+    - Consolidated shared NuGet metadata (`Authors`, `Company`, `PackageLicenseExpression=MIT`, `PackageProjectUrl`, `RepositoryUrl=https://github.com/Artanis1551/dot-node-viewer`, `PackageReadmeFile`, `PublishRepositoryUrl`, `EmbedUntrackedSources`, `ContinuousIntegrationBuild`) across `DotNodeViewer.Core`, `DotNodeViewer.Layout`, and `DotNodeViewer.Cli`.
+    - Enabled `DebugType=portable`, `IncludeSymbols=true`, `SymbolPackageFormat=snupkg`, and `EnablePackageValidation=true` for library packages (`DotNodeViewer.Core`, `DotNodeViewer.Layout`).
+    - Configured `tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj` as a .NET Global Tool (`PackageId=DotNodeViewer.Cli`, `ToolCommandName=dot-node-viewer`, `PackAsTool` conditioned on `'$(PublishAot)' != 'true'` to preserve NativeAOT publishing).
+    - Removed duplicate hardcoded `<Version>` and repository URL properties from `src/DotNodeViewer.Core/DotNodeViewer.Core.csproj` and `src/DotNodeViewer.Layout/DotNodeViewer.Layout.csproj`.
+  - **SemVer Release Tagging Helper (`tools/tag-release.sh`):**
+    - Executable script supporting `--dry-run` and `-h`/`--help`, enforcing `main` branch, clean working tree, strict SemVer 2.0.0 syntax (`X.Y.Z[-prerelease]`), non-existing tag check, `dotnet build` / `dotnet test` quality gates, automatic `<VersionPrefix>` update + `chore: release vX.Y.Z` commit if needed, and annotated Git tag creation (`vX.Y.Z`).
+  - **GitHub Actions Release Workflow (`.github/workflows/publish-nuget.yml`):**
+    - Triggered on `v[0-9]+.[0-9]+.[0-9]+*` tag pushes and manual `workflow_dispatch` (`dry_run` defaulting to `true`, optional `version` override).
+    - Split into `verify-and-pack` (`contents: read`) and `publish` (`contents: write`, `packages: write`, `id-token: write`, `attestations: write`).
+    - Enforces `<VersionPrefix>` parity against tag/input SemVer, runs `Release` build and all three TUnit suites (`Core`, `Layout`, `App`), verifies NativeAOT publish of `DotNodeViewer.Cli`, packs `.nupkg`/`.snupkg` artifacts, runs downstream console + global tool smoke tests, generates `SHA256SUMS.txt`, attests SLSA build provenance (`actions/attest-build-provenance@v2`), authenticates to NuGet.org via OIDC Trusted Publishing (`NuGet/login@v1` in the `nuget-publish` environment using `NUGET_USER`), pushes to NuGet.org and GitHub Packages (`GITHUB_TOKEN` with `--no-symbols`), and creates a GitHub Release (`softprops/action-gh-release@v2`).
+- **`README.md` & `docs/site/` Updates:**
+  - Updated root [`README.md`](../../README.md) with NuGet version badges, expanded `NuGet Packages & Automated Releases` section, global tool usage examples, and documentation links.
+  - Added Diátaxis How-To guide [`docs/site/articles/library/nuget-packages-and-releases.md`](../site/articles/library/nuget-packages-and-releases.md) and linked it in [`docs/site/articles/toc.yml`](../site/articles/toc.yml), [`docs/site/index.md`](../site/index.md), [`docs/site/articles/getting-started.md`](../site/articles/getting-started.md), [`docs/site/articles/cli/reference.md`](../site/articles/cli/reference.md), and [`docs/site/articles/architecture/performance-and-aot.md`](../site/articles/architecture/performance-and-aot.md).
+  - Updated [`docs/wishes/W10-nuget-package-deployment-and-tag-versioning.md`](../wishes/W10-nuget-package-deployment-and-tag-versioning.md) and [`docs/wishes/README.md`](../wishes/README.md) status to `Done`.
+- **New ADRs Recorded:** None.
+- **Deviations & Known Limitations:**
+  - Live publishing to NuGet.org, GitHub Packages, and GitHub Releases cannot be executed until this branch is merged to `main`, the `nuget-publish` environment and `NUGET_USER` secret are configured in GitHub repository settings (matching the NuGet.org Trusted Publishing policy), and a `v*` release tag is pushed.
+- **Test Count:** 288 passed (`DotNodeViewer.Core.Tests`: 186, `DotNodeViewer.Layout.Tests`: 29, `DotNodeViewer.App.Tests`: 73), 0 failed, 0 skipped.
+- **Screenshots Taken:** None (no UI changes).
+- **Verification Commands Run:**
+  - `dotnet tool restore`
+  - `dotnet build dot-node-viewer.slnx -c Release`
+  - `dotnet test --solution dot-node-viewer.slnx -c Release --no-build`
+  - `dotnet test --project tests/DotNodeViewer.Core.Tests -c Release --no-build`
+  - `dotnet test --project tests/DotNodeViewer.Layout.Tests -c Release --no-build`
+  - `dotnet test --project tests/DotNodeViewer.App.Tests -c Release --no-build`
+  - `dotnet publish tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj -c Release -p:PublishAot=true`
+  - `dotnet pack src/DotNodeViewer.Core/DotNodeViewer.Core.csproj -c Release --no-build -o ./artifacts/packages`
+  - `dotnet pack src/DotNodeViewer.Layout/DotNodeViewer.Layout.csproj -c Release --no-build -o ./artifacts/packages`
+  - `dotnet pack tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj -c Release -o ./artifacts/packages`
+  - Downstream console app (`dotnet add package DotNodeViewer.Core` + `DotNodeViewer.Layout`) and global tool (`dotnet tool install DotNodeViewer.Cli`) smoke tests against local `./artifacts/packages`
+  - `dotnet tool run docfx metadata docs/site/docfx.json --warningsAsErrors`
+  - `dotnet tool run docfx build docs/site/docfx.json --warningsAsErrors`
+  - `bash -n tools/tag-release.sh` and `./tools/tag-release.sh --help`
+  - `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/publish-nuget.yml'))"`
+
+---
+
+### Wish W13 — MLIR Format Support (Textual & Bytecode IR)
+- **Branch:** `feature/mlir-format-support` (worktree `.worktrees/W13-mlir-format-support`)
+- **Commits:**
+  - `f767299` — `W13: record ADR 0009 and add ModelFormatId.Mlir`
+  - `e45546b` — `W13: implement MLIR detector, shape helper, operator catalog, and bytecode/textual parsers`
+  - `d4b9e36` — `W13: register MLIR extensions in UI file pickers, drag-and-drop, and format pills`
+  - `2ec1103` — `W13: add MLIR model-gen, committed fixtures, golden snapshots, and tests`
+  - *(final commit)* — `W13: update CI, README, DocFX site, wish status, and PROGRESS.md`
+- **What Was Built:**
+  - **Frozen IR Addition (`ModelFormatId.Mlir`):** Added `ModelFormatId.Mlir => new("mlir")` in `src/DotNodeViewer.Core/Ir/ModelFormatInfo.cs`, governed by **ADR 0009**.
+  - **MLIR Format Detection (`src/DotNodeViewer.Core/Formats/Mlir/MlirFormatDetector.cs`):**
+    - Binary detection via exact 4-byte `ML\xEFR` (`0x4D 0x4C 0xEF 0x52`) magic and `PrefixVarInt` version check (`<= 16`).
+    - Bounded 4 KB textual prefix scan matching MLIR module/function/dialect headers while rejecting JSON, XML, Python, and arbitrary text and restoring `Stream.Position`.
+  - **Internal Streaming MLIR Parsers (`src/DotNodeViewer.Core/Formats/Mlir/`, all `internal`):**
+    - `MlirBytecodeReader`: streaming LLVM MLIR Bytecode section walker (`kString`, `kDialect`, `kAttrType`, `kAttrTypeOffset`, `kIR`, `kResource`, `kResourceOffset`, `kDialectVersions`, `kProperties`) with `PrefixVarInt` decoding and zero-allocation lazy slicing of `kResource` blobs and `DenseIntOrFPElementsAttr` payloads into `TensorDataSlice`.
+    - `MlirTextLexer` & `MlirTextParser`: bounded UTF-8 lexer and recursive-descent parser supporting generic (`"dialect.op"(...)`) and custom dialect forms, `#`/`!` aliases, `{-# dialect_resources #-}` metadata, `dense<...>` / `dense_resource<...>`, nested regions (`scf.if`, `scf.for`, `linalg.generic`, etc.) as child `Subgraph`s (`AttributeValue.Graph` / `GraphList`), multi-block CFG successors (`cf.br`, `cf.cond_br`), and `MaxSubgraphDepth` enforcement.
+    - `MlirShapeHelper`: checked `UInt128` element-count and byte-length arithmetic (`DNV_MLIR_SHAPE_OVERFLOW`), single-`?` dynamic dimension inference from buffer byte length, `!quant.uniform<...>` affine quantization parsing, and graceful `DataType.Unknown` mapping with `DNV_MLIR_UNSUPPORTED_DTYPE` diagnostics for emerging compiler types (`float8e5m3fnu`, `mxi8`, `complex<float16>`).
+    - `MlirOperatorCatalog`: maps dialect operations across `torch.*`, `torch.quantized_decomposed.*`, `torch.torchao.*`, `stablehlo.*`, `vhlo.*`, `mhlo.*`, `chlo.*`, `xla.*`, `tt.*`, `ttg.*`, `ttng.*`, `tosa.*`, `linalg.*`, `iree_input.*`, `flow.*`, `hal.*`, `arith.*`, `math.*`, `tensor.*`, `memref.*`, `scf.*`, `cf.*`, `func.*`, and `builtin.*` into semantic `OperatorCategory` values with `OperatorInfo.Domain`.
+    - `MlirFormatReader`: dispatches `.mlirbc` vs `.mlir` streams, registered in `ModelFormatRegistry.Default`, and rejected early in `OnnxFormatDetector`.
+  - **UI & Drag-and-Drop Integration (`src/DotNodeViewer.App/`):**
+    - Added `.mlir` and `.mlirbc` to `MainWindowViewModel.SupportedModelExtensions`, desktop/browser `FilePickerFileType` filters (`MainWindow.axaml.cs`, `App.axaml.cs`), `LinuxXdndDropBridge`, and `MainView.axaml` format badge strips.
+  - **Deterministic Model Generator, Committed Fixtures & Tests:**
+    - Created `tools/model-gen/mlir/gen_mlir.py` generating 5 committed fixtures (`<= 256 KB`) with independent `*.truth.json` files and CLI-generated `*.expected.json` snapshots (`tiny_stablehlo.mlir`, `tiny_tosa.mlir`, `tiny_torch_quant.mlir`, `tiny_triton_kernel.mlir`, `tiny_stablehlo_bytecode.mlirbc`), registered in `tests/DotNodeViewer.Core.Tests/Fixtures/models.manifest.json`.
+    - Added `MlirSyntheticTests`, `MlirModelTests`, `ModelManifestTests.ParseRegisteredMlirModel_MatchesExpectedTopology`, `.mlir`/`.mlirbc` coverage in `DragAndDropModelLoadingTests`, and `GraphCanvas_Render_MlirTinyStableHlo_RendersToBitmapAndSelectsNode` in `GraphCanvasTests`.
+    - Updated `tools/ci/run-model-tests.sh`, `tools/ci/report-tested-models.py`, `.agents/skills/add-test-model/scripts/stage-model.sh`, and `.github/workflows/ci.yml` (`model-tests-mlir` job).
+- **`README.md` & `docs/site/` Updates:**
+  - Authored [`docs/site/articles/formats/mlir.md`](../site/articles/formats/mlir.md) (Diátaxis Reference + Explanation) and linked it in [`docs/site/articles/toc.yml`](../site/articles/toc.yml) and [`docs/site/articles/formats/overview.md`](../site/articles/formats/overview.md).
+  - Updated root [`README.md`](../../README.md) Supported Model Formats table and `DotNodeViewer.Core` description.
+  - Updated [`docs/wishes/W13-mlir-format-support.md`](../wishes/W13-mlir-format-support.md) and [`docs/wishes/README.md`](../wishes/README.md) status to `Done`.
+- **New ADRs Recorded:**
+  - [`docs/adr/0009-mlir-format-support-and-ir-additions.md`](../adr/0009-mlir-format-support-and-ir-additions.md) — MLIR Format Support & Frozen IR Additions.
+- **Deviations & Known Limitations:**
+  - No X11 display server (`DISPLAY` unset / `:0` unreachable) was available in this headless execution environment, so UI rendering for `.mlir` was verified via headless Avalonia `RenderTargetBitmap` (`GraphCanvas_Render_MlirTinyStableHlo_RendersToBitmapAndSelectsNode`) and drag-and-drop filter unit tests rather than live X11 screenshots.
+- **Test Count:** 316 passed (`DotNodeViewer.Core.Tests`: 213, `DotNodeViewer.Layout.Tests`: 29, `DotNodeViewer.App.Tests`: 74), 0 failed, 0 skipped.
+- **Screenshots Taken:** None (headless environment without X11 display; verified via headless `RenderTargetBitmap` test).
+- **Verification Commands Run:**
+  - `dotnet build dot-node-viewer.slnx -c Release --no-restore`
+  - `dotnet test --solution dot-node-viewer.slnx -c Release --no-build`
+  - `dotnet publish tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj -c Release -p:PublishAot=true --no-restore`
+  - `dotnet run --project tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj -c Release --no-build -- inspect tests/DotNodeViewer.Core.Tests/Fixtures/mlir/tiny_stablehlo.mlir`
+  - `dotnet run --project tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj -c Release --no-build -- inspect tests/DotNodeViewer.Core.Tests/Fixtures/mlir/tiny_stablehlo_bytecode.mlirbc`
+  - `bash tools/ci/run-model-tests.sh mlir`
+  - `dotnet tool run docfx metadata docs/site/docfx.json --warningsAsErrors`
+  - `dotnet tool run docfx build docs/site/docfx.json --warningsAsErrors`
+
 
 
 
