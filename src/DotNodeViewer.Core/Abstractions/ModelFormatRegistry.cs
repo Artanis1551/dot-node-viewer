@@ -1,4 +1,5 @@
 using DotNodeViewer.Core.Formats.ExecuTorch;
+using DotNodeViewer.Core.Formats.Gguf;
 using DotNodeViewer.Core.Formats.Keras;
 using DotNodeViewer.Core.Formats.Mlir;
 using DotNodeViewer.Core.Formats.Onnx;
@@ -191,6 +192,7 @@ public sealed class ModelFormatRegistry
         ModelFormatRegistry registry = new();
         registry.Register(TfliteFormatDetector.Instance, TfliteFormatReader.Instance);
         registry.Register(ExecuTorchFormatDetector.Instance, ExecuTorchFormatReader.Instance);
+        registry.Register(GgufFormatDetector.Instance, GgufFormatReader.Instance);
         registry.Register(KerasFormatDetector.Instance, KerasFormatReader.Instance);
         registry.Register(PyTorchPt2FormatDetector.Instance, PyTorchPt2FormatReader.Instance);
         registry.Register(PyTorchFormatDetector.Instance, PyTorchFormatReader.Instance);

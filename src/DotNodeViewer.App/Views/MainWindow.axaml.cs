@@ -41,9 +41,9 @@ public partial class MainWindow : Window
             AllowMultiple = false,
             FileTypeFilter =
             [
-                new FilePickerFileType("All Supported Models (*.onnx, *.tflite, *.pte, *.pt, *.pt2, *.keras, *.h5, *.mlir, *.mlirbc)")
+                new FilePickerFileType("All Supported Models (*.onnx, *.tflite, *.pte, *.pt, *.pt2, *.keras, *.h5, *.mlir, *.mlirbc, *.gguf)")
                 {
-                    Patterns = ["*.onnx", "*.tflite", "*.pte", "*.pt", "*.pt2", "*.keras", "*.h5", "*.mlir", "*.mlirbc"]
+                    Patterns = ["*.onnx", "*.tflite", "*.pte", "*.pt", "*.pt2", "*.keras", "*.h5", "*.mlir", "*.mlirbc", "*.gguf"]
                 },
                 new FilePickerFileType("ONNX Models (*.onnx)")
                 {
@@ -68,6 +68,10 @@ public partial class MainWindow : Window
                 new FilePickerFileType("MLIR Models (*.mlir, *.mlirbc)")
                 {
                     Patterns = ["*.mlir", "*.mlirbc"]
+                },
+                new FilePickerFileType("GGUF Models (*.gguf)")
+                {
+                    Patterns = ["*.gguf"]
                 },
                 FilePickerFileTypes.All
             ]

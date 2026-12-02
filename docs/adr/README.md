@@ -21,6 +21,7 @@ All agents and contributors must follow the protocol outlined in [`AGENTS.md`](.
 | [ADR 0009](0009-mlir-format-support-and-ir-additions.md) | MLIR Format Support & Frozen IR Additions | Accepted | W13 | Adds `ModelFormatId.Mlir` to the frozen IR, defines region-to-subgraph and CFG mapping rules, adopts `UInt128` overflow protection and single-`?` dimension inference, and defers emerging `DataType` enum additions behind diagnostics. |
 | [ADR 0010](0010-analysis-package.md) | `DotNodeViewer.Analysis` — UI-Free Model Analysis Package | Accepted | S14 | Adds a Core-only, UI-free `DotNodeViewer.Analysis` package for streaming weight statistics, cost, diff, quantization and lint, consuming the frozen IR and never loading whole tensors. |
 | [ADR 0011](0011-github-issues-for-backlog-tracking.md) | GitHub Issues for Backlog Tracking | Accepted | S14 | Tracks backlog, wishes and deferred items as labeled GitHub issues via `gh`, keeping ADRs, designs, stage briefs and the PROGRESS.md hand-off log in the repo. |
+| [ADR 0012](0012-gguf-format-and-block-graph-synthesis.md) | GGUF Format Support, Block-Quantized Tensor Encoding, and Block-Level Graph Synthesis | Accepted | W12 | Extends `ModelFormatId` and `TensorDataEncoding` for GGUF containers, summarizes large tokenizer arrays in streaming order, and synthesizes block-level graphs with drill-down subgraphs and lazy `TensorDataSlice` weight offsets. |
 
 ---
 

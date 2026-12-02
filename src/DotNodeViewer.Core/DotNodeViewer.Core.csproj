@@ -4,7 +4,7 @@
     <AssemblyName>DotNodeViewer.Core</AssemblyName>
     <PackageId>DotNodeViewer.Core</PackageId>
     <Description>Pure C# neural network model format detection, streaming graph extraction, and Unified Graph IR.</Description>
-    <PackageTags>neural-networks;onnx;tflite;pytorch;executorch;keras;machine-learning;graph;aot</PackageTags>
+    <PackageTags>neural-networks;onnx;tflite;pytorch;executorch;keras;gguf;machine-learning;graph;aot</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>

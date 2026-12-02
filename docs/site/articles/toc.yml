@@ -33,6 +33,8 @@
           href: formats/keras.md
         - name: MLIR (.mlir, .mlirbc)
           href: formats/mlir.md
+        - name: GGUF (.gguf)
+          href: formats/gguf.md
         - name: Arm Ethos-U NPU Delegate
           href: formats/ethos-u.md
     - name: CLI Reference (DotNodeViewer.Cli)
