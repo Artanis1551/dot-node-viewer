@@ -28,12 +28,9 @@ env:
   AVALONIA_TELEMETRY_OPTOUT: "1"
 
 jobs:
-  build-and-deploy:
-    name: Build & Deploy DocFX to Pages
+  build:
+    name: Build DocFX & WASM Site
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -77,6 +74,14 @@ jobs:
         with:
           path: docs/site/_site
 
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

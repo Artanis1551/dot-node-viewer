@@ -190,3 +190,16 @@ Backlog items (features, ideas, bugs, tech-debt, deferred follow-ups, epics) are
 5. **Frozen-contract changes** get the `needs-adr` label; the ADR is accepted first.
 6. **If `gh` is unavailable/unauthenticated** (`gh auth status`): record the item in your `PROGRESS.md` hand-off under *Deferred (to file)* and tell the user; do not silently drop it.
 7. **Roadmap overview:** epic [#34](https://github.com/Artanis1551/dot-node-viewer/issues/34) tracks the `DotNodeViewer.Analysis` initiative (stages S14+).
+
+---
+
+## 9. Parallel Work & Merge-Conflict Avoidance
+
+Parallel feature/stage branches collide most often on shared append-only docs, ADR numbers, and format-registration lists. Follow these rules on every branch:
+
+1. **Reserve ADR numbers before authoring:** Check both `docs/adr/` on `origin/main` **and** open PRs (`gh pr list --state open --json number,title,headRefName`) or issues labeled `needs-adr` before choosing `NNNN`. Mention the reserved ADR number in the tracking issue so concurrent branches do not claim the same number.
+2. **Do not edit `docs/wishes/README.md` in feature PRs:** Backlog and wish status live in GitHub Issues ([ADR 0011](docs/adr/0011-github-issues-for-backlog-tracking.md)). Link `Closes #<n>` in the PR body instead of editing status tables.
+3. **Sync `origin/main` before touching shared index/log files:** Keep `docs/roadmap/PROGRESS.md`, `docs/adr/README.md`, `README.md`, `docs/site/articles/toc.yml`, and `docs/site/articles/formats/overview.md` edits in your **final** commit, immediately after `git fetch origin && git merge origin/main` (or rebase).
+4. **Isolate shared format-registration edits:** Adding a model format touches shared lists (`ModelFormatInfo.cs`, `ModelFormatRegistry.cs`, `App.axaml.cs`, `MainWindow.axaml.cs`, `MainView.axaml`, `MainWindowViewModel.cs`, `LinuxXdndDropBridge.cs`, `models.manifest.json`, `ModelManifestTests.cs`, `.github/workflows/ci.yml`, `tools/ci/run-model-tests.sh`, `tools/ci/report-tested-models.py`, `.agents/skills/add-test-model/scripts/stage-model.sh`). Keep parser/test code self-contained under format-specific folders first, then sync `origin/main` and wire the shared lists in a final commit right before opening/updating the PR.
+5. **Keep PRs scoped & short-lived:** Never bundle unrelated `.csproj` metadata, SDK (`global.json`), or CI-wide refactors into a feature/format PR—split those into their own PRs so they merge fast without blocking parallel work.
+6. **Merge in queue order:** When multiple PRs are open, merge one at a time and immediately merge/rebase `origin/main` into the next PR rather than letting branches drift.
