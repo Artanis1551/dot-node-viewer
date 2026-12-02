@@ -20,6 +20,7 @@ Every stage agent MUST read this file before starting work and append a completi
 | **S11** | [`S11-ui-iteration-2-polish-inspector-and-navigation.md`](stages/S11-ui-iteration-2-polish-inspector-and-navigation.md) | `stage/S11-ui-polish-and-inspector` | Pending | On-demand tensor weight inspector, search, subgraph drill-down, minimap, `computer-use` critique |
 | **S12** | [`S12-browser-wasm-aot-and-perf-hardening.md`](stages/S12-browser-wasm-aot-and-perf-hardening.md) | `stage/S12-wasm-aot-and-perf` | Pending | `DotNodeViewer.Browser` WASM head, NativeAOT publish, perf audit, NuGet packaging |
 | **S13** | [`S13-avalonia-12-migration.md`](stages/S13-avalonia-12-migration.md) | `stage/S13-avalonia-12-migration` | Optional | Migrate Avalonia `11.3.12` → `12.x` via `avalonia-12-migration` skill |
+| **S14** | [`S14-analysis-foundation-and-weight-statistics.md`](stages/S14-analysis-foundation-and-weight-statistics.md) | `stage/S14-analysis-foundation` | Planned | `DotNodeViewer.Analysis` package + streaming weight statistics + `stats` CLI; issues [#35](https://github.com/Artanis1551/dot-node-viewer/issues/35), [#36](https://github.com/Artanis1551/dot-node-viewer/issues/36); epic [#34](https://github.com/Artanis1551/dot-node-viewer/issues/34) |
 | **W01** | [`W01-ethos-u-command-stream-unwrapping.md`](../wishes/W01-ethos-u-command-stream-unwrapping.md) | `stage/W01-ethos-u-command-stream` | Complete | On-demand Ethos-U NPU command stream unwrapping (TFLite & ExecuTorch), zero-allocation decoder, address inference, CLI, UI drill-down & live screenshots |
 | **W02** | [`W02-visual-subgraph-layout-spatial-indexing.md`](../wishes/W02-visual-subgraph-layout-spatial-indexing.md) | `refactor/visual-subgraph-layout-spatial-indexing` | Complete | Embedded zero-alloc bitset `SpatialGridIndex`, eager immutable `PositionedEdge.Bounds`, thread-safe 1-hop adjacency, `GraphCanvas` buffer reuse, tests & docs |
 | **W03** | [`W03-zero-allocation-model-probe-and-zip-directory.md`](../wishes/W03-zero-allocation-model-probe-and-zip-directory.md) | `refactor/W03-zero-allocation-model-probe` | Complete | Unified `ModelProbe` and `ZipDirectory` into zero-allocation single-pass probing seam (PR #13, `0e5fbe3`) |
@@ -30,13 +31,20 @@ Every stage agent MUST read this file before starting work and append a completi
 
 ## Deferred Items (Out-of-Scope Discoveries)
 
-*(Stage agents append deferred enhancements or follow-ups here instead of expanding their current stage's scope.)*
+> **Backlog moved to GitHub Issues ([ADR 0011](../adr/0011-github-issues-for-backlog-tracking.md)).** File out-of-scope discoveries with `gh issue create` (label `deferred` + area + priority) and link them in your hand-off entry. Do not append bullets here.
 
-- Post-roadmap feature briefs live in [`docs/wishes/`](../wishes/README.md) (first entry: [W01 — Ethos-U Command Stream Unwrapping](../wishes/W01-ethos-u-command-stream-unwrapping.md)).
+- Browse: `gh issue list --label deferred --state open`
+- Analysis initiative: epic [#34](https://github.com/Artanis1551/dot-node-viewer/issues/34)
+- Legacy wish briefs (frozen): [`docs/wishes/`](../wishes/README.md)
 
 ---
 
 ## Stage Completion Entries
+
+### Planning — Analysis Package, Issue Tracking & Roadmap (2026-12-02)
+- **Branch:** `docs/analysis-roadmap-and-issue-tracking`
+- **What was done:** ADRs [0010](../adr/0010-analysis-package.md) (Analysis package) and [0011](../adr/0011-github-issues-for-backlog-tracking.md) (GitHub Issues tracking); design [`docs/design/analysis-package.md`](../design/analysis-package.md); stage brief [S14](stages/S14-analysis-foundation-and-weight-statistics.md); new skills `github-issue-tracking` and `add-analysis-feature`; `AGENTS.md`, roadmap/wishes READMEs and existing skills updated; labels created and issues [#34–#55](https://github.com/Artanis1551/dot-node-viewer/issues/34) filed (epic #34; Analysis features #35–#49; migrated Proposed wishes W04/W05/W08/W09/W11/W12 as #50–#55).
+- **No source code changed.**
 
 ### Planning Baseline (Initial Setup)
 - **Completed:**

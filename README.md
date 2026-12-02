@@ -44,7 +44,8 @@ dot-node-viewer.sln
 ├── docs/
 │   ├── site/                     # DocFX documentation website source (Diátaxis guides + C# API reference)
 │   ├── adr/                      # Architecture Decision Records (0001..0006+)
-│   └── roadmap/                  # PROGRESS.md and sequential stage briefs (S00..S13)
+│   ├── design/                   # Design documents (design system, Analysis package)
+│   └── roadmap/                  # PROGRESS.md and sequential stage briefs (S00..S14)
 └── tests/
     ├── DotNodeViewer.Core.Tests/ # TUnit tests: synthetic fixtures + manifest-driven golden snapshots
     ├── DotNodeViewer.Layout.Tests/
@@ -319,3 +320,4 @@ dotnet tool run docfx docs/site/docfx.json --serve
 - [**Domain Glossary (`GLOSSARY.md`)**](GLOSSARY.md)
 - [**Architecture Decision Records (`docs/adr/`)**](docs/adr/)
 - [**Roadmap & Stage Progress (`docs/roadmap/PROGRESS.md`)**](docs/roadmap/PROGRESS.md)
+- [**Backlog & planned features (GitHub Issues)**](https://github.com/Artanis1551/dot-node-viewer/issues) — Analysis initiative epic [#34](https://github.com/Artanis1551/dot-node-viewer/issues/34); design in [`docs/design/analysis-package.md`](docs/design/analysis-package.md)

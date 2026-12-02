@@ -27,9 +27,19 @@ flowchart TD
   S10 --> S11["S11 UI Iteration 2: Polish, tensor weight inspector, search, subgraph drill-down"]
   S11 --> S12["S12 Browser (WASM) head, AOT, perf & packaging hardening"]
   S12 -.optional.-> S13["S13 Avalonia 12 migration"]
+  S10 --> S14["S14 DotNodeViewer.Analysis + weight statistics"]
+  S14 --> S15["S15 UI: weight statistics panel (issue #37)"]
+  S11 --> S15
 ```
 
 ## Recommended User Checkpoints
 
 - **During S05:** Approve `docs/design/design-system.md` before the agent writes the Avalonia shell XAML.
 - **After S06 & After S10:** Optionally invoke `.agents/skills/improve-codebase-architecture/SKILL.md` to review module depth and seams.
+
+## Backlog Lives in GitHub Issues
+
+Stage briefs here are the executable specs for **scheduled** work. Everything not yet scheduled (ideas, features, tech-debt, deferred follow-ups) is a GitHub issue ([ADR 0011](../adr/0011-github-issues-for-backlog-tracking.md), [`AGENTS.md`](../../AGENTS.md) §8).
+
+- Roadmap overview for the Analysis initiative: epic [#34](https://github.com/Artanis1551/dot-node-viewer/issues/34).
+- Browse: `gh issue list --label epic`, `gh issue list --label priority:P1 --state open`, or the repository's Issues tab filtered by label (`core`, `layout`, `analysis`, `ui`, `cli`, `docs`, `ci`, …).
