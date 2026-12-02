@@ -19,6 +19,8 @@ All agents and contributors must follow the protocol outlined in [`AGENTS.md`](.
 | [ADR 0007](0007-isolated-model-test-ci-jobs-and-pipeline-reporting.md) | Isolated Model Test CI Jobs and Pipeline Inspection Reporting | Accepted | S04 | Isolates explicit neural network model tests into format-specific CI jobs and generates rich pipeline inspection reports across terminal logs and GitHub Actions step summaries. |
 | [ADR 0008](0008-delegate-subgraph-expansion-and-ethos-u.md) | On-Demand Delegate Subgraph Expansion & Arm Ethos-U Command Stream Decoding | Accepted | W01 | Defines on-demand delegate subgraph expansion via `IDelegateSubgraphExpander` and decodes Vela Ethos-U command streams into synthesized subgraphs with inferred dataflow edges. |
 | [ADR 0009](0009-mlir-format-support-and-ir-additions.md) | MLIR Format Support & Frozen IR Additions | Accepted | W13 | Adds `ModelFormatId.Mlir` to the frozen IR, defines region-to-subgraph and CFG mapping rules, adopts `UInt128` overflow protection and single-`?` dimension inference, and defers emerging `DataType` enum additions behind diagnostics. |
+| [ADR 0010](0010-analysis-package.md) | `DotNodeViewer.Analysis` — UI-Free Model Analysis Package | Accepted | S14 | Adds a Core-only, UI-free `DotNodeViewer.Analysis` package for streaming weight statistics, cost, diff, quantization and lint, consuming the frozen IR and never loading whole tensors. |
+| [ADR 0011](0011-github-issues-for-backlog-tracking.md) | GitHub Issues for Backlog Tracking | Accepted | S14 | Tracks backlog, wishes and deferred items as labeled GitHub issues via `gh`, keeping ADRs, designs, stage briefs and the PROGRESS.md hand-off log in the repo. |
 
 ---
 
