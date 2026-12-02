@@ -384,6 +384,8 @@
               </Border>
               <Border Classes="format-pill">
                 <TextBlock Text="MLIR (.mlir, .mlirbc)" />
+              </Border>
+              <Border Classes="format-pill">
                 <TextBlock Text="GGUF (.gguf)" />
               </Border>
             </WrapPanel>
@@ -707,6 +709,8 @@
                   </Border>
                   <Border Classes="format-pill">
                     <TextBlock Text="MLIR (.mlir, .mlirbc)" />
+                  </Border>
+                  <Border Classes="format-pill">
                     <TextBlock Text="GGUF (.gguf)" />
                   </Border>
                 </WrapPanel>
