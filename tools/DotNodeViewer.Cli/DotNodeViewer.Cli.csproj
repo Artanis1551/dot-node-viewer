@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DotNodeViewer.Core\DotNodeViewer.Core.csproj" />
+    <ProjectReference Include="..\..\src\DotNodeViewer.Analysis\DotNodeViewer.Analysis.csproj" />
   </ItemGroup>
 
   <ItemGroup>
