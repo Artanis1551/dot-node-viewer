@@ -3,12 +3,14 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:DotNodeViewer.App.ViewModels"
+             xmlns:views="using:DotNodeViewer.App.Views"
              mc:Ignorable="d" d:DesignWidth="360" d:DesignHeight="700"
              x:Class="DotNodeViewer.App.Views.PropertiesPanelView"
              x:DataType="vm:MainWindowViewModel"
              Background="{DynamicResource ShellSurfaceBaseBrush}">
 
-  <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+  <ScrollViewer x:Name="PropertiesScrollViewer"
+                HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 Padding="16,14">
     <StackPanel Spacing="16">
@@ -55,7 +57,7 @@
 
             <Button Grid.Column="1"
                     Classes="toolbar-btn"
-                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CloseTensorInspectorCommand}"
+                    Command="{Binding $parent[views:PropertiesPanelView].((vm:MainWindowViewModel)DataContext).CloseTensorInspectorCommand}"
                     ToolTip.Tip="Close Inspector"
                     AutomationProperties.Name="Close Tensor Inspector"
                     AutomationProperties.AutomationId="CloseTensorInspectorButton"
@@ -139,7 +141,7 @@
                 </StackPanel>
                 <StackPanel Grid.Column="1">
                   <TextBlock Text="NaN / Inf" FontSize="9" Foreground="{DynamicResource ShellTextSecondaryBrush}" />
-                  <TextBlock Text="{Binding HasNaN, Converter={x:Static ObjectConverters.IsNull}}"
+                  <TextBlock Text="{Binding NaNInfStatusText}"
                              FontFamily="{DynamicResource CodeFontFamily}"
                              FontSize="11"
                              Foreground="{DynamicResource ShellSuccessBrush}" />
@@ -388,7 +390,7 @@
                       <Button Classes="sample-btn"
                               Padding="6,2"
                               IsVisible="{Binding CanInspectWeights}"
-                              Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).InspectTensorCommand}"
+                              Command="{Binding $parent[views:PropertiesPanelView].((vm:MainWindowViewModel)DataContext).InspectTensorCommand}"
                               CommandParameter="{Binding Tensor}"
                               AutomationProperties.Name="Inspect Tensor Weights"
                               ToolTip.Tip="Inspect raw weights, statistics, and values">
@@ -681,7 +683,7 @@
                         <Button Classes="sample-btn"
                                 Padding="6,2"
                                 IsVisible="{Binding HasSubgraph}"
-                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DrillDownSubgraphCommand}"
+                                Command="{Binding $parent[views:PropertiesPanelView].((vm:MainWindowViewModel)DataContext).DrillDownSubgraphCommand}"
                                 CommandParameter="{Binding Subgraph}"
                                 AutomationProperties.Name="Drill Down Subgraph"
                                 ToolTip.Tip="Drill down into child subgraph">
@@ -787,7 +789,7 @@
                         <Button Classes="sample-btn"
                                 Padding="6,2"
                                 IsVisible="{Binding CanInspectWeights}"
-                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).InspectTensorCommand}"
+                                Command="{Binding $parent[views:PropertiesPanelView].((vm:MainWindowViewModel)DataContext).InspectTensorCommand}"
                                 CommandParameter="{Binding Tensor}"
                                 AutomationProperties.Name="Inspect Tensor Weights"
                                 ToolTip.Tip="Inspect raw weights, statistics, and values">
@@ -887,19 +889,32 @@
                                    IsVisible="{Binding Details, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                       </StackPanel>
 
-                      <Border Grid.Column="1"
-                              Background="{DynamicResource ShellSurfaceElevatedBrush}"
-                              BorderBrush="{DynamicResource ShellBorderMutedBrush}"
-                              BorderThickness="1"
-                              CornerRadius="{DynamicResource RadiusPill}"
-                              Padding="6,2"
-                              VerticalAlignment="Center">
-                        <TextBlock Text="{Binding QuantizationBadge}"
-                                   FontFamily="{DynamicResource CodeFontFamily}"
-                                   FontSize="9"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource ShellTextPrimaryBrush}" />
-                      </Border>
+                      <StackPanel Grid.Column="1"
+                                  Orientation="Horizontal"
+                                  Spacing="6"
+                                  VerticalAlignment="Center">
+                        <Button Classes="sample-btn"
+                                Padding="6,2"
+                                IsVisible="{Binding CanInspectWeights}"
+                                Command="{Binding $parent[views:PropertiesPanelView].((vm:MainWindowViewModel)DataContext).InspectTensorCommand}"
+                                CommandParameter="{Binding Tensor}"
+                                AutomationProperties.Name="Inspect Tensor Weights"
+                                ToolTip.Tip="Inspect raw weights, statistics, and values">
+                          <TextBlock Text="Weights 🔍" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource ShellAccentPrimaryBrush}" />
+                        </Button>
+
+                        <Border Background="{DynamicResource ShellSurfaceElevatedBrush}"
+                                BorderBrush="{DynamicResource ShellBorderMutedBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{DynamicResource RadiusPill}"
+                                Padding="6,2">
+                          <TextBlock Text="{Binding QuantizationBadge}"
+                                     FontFamily="{DynamicResource CodeFontFamily}"
+                                     FontSize="9"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource ShellTextPrimaryBrush}" />
+                        </Border>
+                      </StackPanel>
                     </Grid>
                   </Border>
                 </DataTemplate>

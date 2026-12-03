@@ -117,10 +117,23 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
     private double? _zeroPercentage;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NaNInfStatusText))]
     private bool _hasNaN;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NaNInfStatusText))]
     private bool _hasInfinity;
+
+    /// <summary>
+    /// Gets a human-readable summary of whether NaN or Infinity values were detected in the preview window.
+    /// </summary>
+    public string NaNInfStatusText => (HasNaN, HasInfinity) switch
+    {
+        (true, true) => "NaN + Inf",
+        (true, false) => "NaN",
+        (false, true) => "Inf",
+        _ => "None"
+    };
 
     [ObservableProperty]
     private bool _hasStatistics;
