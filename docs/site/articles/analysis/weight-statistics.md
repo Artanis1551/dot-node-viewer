@@ -1,6 +1,6 @@
 # Weight Statistics (`DotNodeViewer.Analysis`)
 
-`DotNodeViewer.Analysis` is a UI-free, NativeAOT-compatible library built directly on `DotNodeViewer.Core` ([ADR 0010](../../../adr/0010-analysis-package.md)). It computes per-tensor weight statistics by streaming raw payloads through `TensorDataLoader` in bounded chunks—without loading full tensors into memory.
+`DotNodeViewer.Analysis` is a UI-free, NativeAOT-compatible library built directly on `DotNodeViewer.Core` (**ADR 0010**). It computes per-tensor weight statistics by streaming raw payloads through `TensorDataLoader` in bounded chunks—without loading full tensors into memory.
 
 ---
 
