@@ -36,6 +36,9 @@ jobs:
       - name: Run Layout tests (Release)
         run: dotnet test tests/DotNodeViewer.Layout.Tests -c Release --no-build -- --output Detailed
 
+      - name: Run Analysis tests (Release)
+        run: dotnet test tests/DotNodeViewer.Analysis.Tests -c Release --no-build -- --output Detailed
+
       - name: Run App tests (Release)
         run: dotnet test tests/DotNodeViewer.App.Tests -c Release --no-build -- --output Detailed
 

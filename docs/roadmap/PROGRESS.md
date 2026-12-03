@@ -20,7 +20,7 @@ Every stage agent MUST read this file before starting work and append a completi
 | **S11** | [`S11-ui-iteration-2-polish-inspector-and-navigation.md`](stages/S11-ui-iteration-2-polish-inspector-and-navigation.md) | `stage/S11-ui-polish-and-inspector` | Pending | On-demand tensor weight inspector, search, subgraph drill-down, minimap, `computer-use` critique |
 | **S12** | [`S12-browser-wasm-aot-and-perf-hardening.md`](stages/S12-browser-wasm-aot-and-perf-hardening.md) | `stage/S12-wasm-aot-and-perf` | Pending | `DotNodeViewer.Browser` WASM head, NativeAOT publish, perf audit, NuGet packaging |
 | **S13** | [`S13-avalonia-12-migration.md`](stages/S13-avalonia-12-migration.md) | `stage/S13-avalonia-12-migration` | Optional | Migrate Avalonia `11.3.12` → `12.x` via `avalonia-12-migration` skill |
-| **S14** | [`S14-analysis-foundation-and-weight-statistics.md`](stages/S14-analysis-foundation-and-weight-statistics.md) | `stage/S14-analysis-foundation` | Planned | `DotNodeViewer.Analysis` package + streaming weight statistics + `stats` CLI; issues [#35](https://github.com/Artanis1551/dot-node-viewer/issues/35), [#36](https://github.com/Artanis1551/dot-node-viewer/issues/36); epic [#34](https://github.com/Artanis1551/dot-node-viewer/issues/34) |
+| **S14** | [`S14-analysis-foundation-and-weight-statistics.md`](stages/S14-analysis-foundation-and-weight-statistics.md) | `stage/S14-analysis-foundation` | Complete | `DotNodeViewer.Analysis` package + streaming weight statistics + `stats` CLI; issues [#35](https://github.com/Artanis1551/dot-node-viewer/issues/35), [#36](https://github.com/Artanis1551/dot-node-viewer/issues/36); epic [#34](https://github.com/Artanis1551/dot-node-viewer/issues/34) |
 | **W01** | [`W01-ethos-u-command-stream-unwrapping.md`](../wishes/W01-ethos-u-command-stream-unwrapping.md) | `stage/W01-ethos-u-command-stream` | Complete | On-demand Ethos-U NPU command stream unwrapping (TFLite & ExecuTorch), zero-allocation decoder, address inference, CLI, UI drill-down & live screenshots |
 | **W02** | [`W02-visual-subgraph-layout-spatial-indexing.md`](../wishes/W02-visual-subgraph-layout-spatial-indexing.md) | `refactor/visual-subgraph-layout-spatial-indexing` | Complete | Embedded zero-alloc bitset `SpatialGridIndex`, eager immutable `PositionedEdge.Bounds`, thread-safe 1-hop adjacency, `GraphCanvas` buffer reuse, tests & docs |
 | **W03** | [`W03-zero-allocation-model-probe-and-zip-directory.md`](../wishes/W03-zero-allocation-model-probe-and-zip-directory.md) | `refactor/W03-zero-allocation-model-probe` | Complete | Unified `ModelProbe` and `ZipDirectory` into zero-allocation single-pass probing seam (PR #13, `0e5fbe3`) |
@@ -1082,3 +1082,36 @@ Every stage agent MUST read this file before starting work and append a completi
 
 
 
+---
+
+### Stage S14 — `DotNodeViewer.Analysis` Foundation, Weight Statistics & `stats` CLI
+- **Branch:** `stage/S14-analysis-foundation`
+- **Issues Closed:** [#35](https://github.com/Artanis1551/dot-node-viewer/issues/35) (weight statistics engine), [#36](https://github.com/Artanis1551/dot-node-viewer/issues/36) (CLI `stats` command); part of epic [#34](https://github.com/Artanis1551/dot-node-viewer/issues/34).
+- **What Was Built:**
+  - **New UI-free NuGet package `DotNodeViewer.Analysis` (`src/DotNodeViewer.Analysis/`):**
+    - References only `DotNodeViewer.Core`, enforced by MSBuild guardrails in `Directory.Build.props` (`ValidateNoUiDependenciesInCoreAndLayout` + `ValidateAnalysisLayoutIndependence`) and `ArchitectureGuardrailTests`.
+    - Core abstractions: `IModelAnalyzer<TOptions, TResult>`, `IMetricProvider`, `MetricDescriptor`, `AnalysisProgress`, `AnalysisDiagnostic`, `AnalysisSeverity`, `ModelSource`.
+    - Internal zero-allocation `ElementDecoder` covering `Bool`, `Int4`/`UInt4`, `Int8`–`Int64`, `UInt8`–`UInt64`, `QuantizedInt*`/`UInt*`, `Float8E4M3` (OCP E4M3FN), `Float8E5M2`, `Float16`, `BFloat16`, `Float32`, `Float64`, plus chunk-spanning `TensorDataEncoding.VarintPacked`.
+    - Streaming `WeightStatisticsAnalyzer`: bounded pooled chunks (`ArrayPool<byte>.Shared`), Pébay (2008) associative pairwise central moments (mean, std, excess kurtosis), 256-bin linear histogram matching `numpy.histogram`, 64-bin log2 magnitude histogram, IEEE-754 bucketed `PercentileSketch` (`<= 2^-7 ≈ 0.8%` relative error), bounded open-addressing `DistinctValueTracker` + `EffectiveBitWidth`, per-channel ranges, block sampling (`IsExact = false` + `SAMPLED` diagnostic), bounded parallelism (`1` on WASM), progress reporting, cancellation, and `WeightHealthIndicator` flags (`AllZero`, `HasNaN`, `HasInfinity`, `HighSparsity`, `HeavyTailed`, `ConstantValue`, `QuantizedLooking`).
+    - `ModelWeightReport` with whole-model totals and 5 `IMetricProvider` implementations (`weights.absmax`, `weights.std`, `weights.sparsity`, `weights.nonfinite_count`, `weights.bytes`).
+    - Source-generated `AnalysisJsonContext` for NativeAOT/trim-safe camelCase JSON serialization.
+  - **CLI `stats` command (`tools/DotNodeViewer.Cli/StatsCommand.cs` & `Program.cs`):**
+    - Added `stats <file> [--tensor <glob>] [--sort <metric>] [--top <N>] [--sample <N>] [--summary] [--json|--csv] [--no-progress]` with stderr progress and `Ctrl-C` cancellation (`OperationCanceledException` → exit 130).
+  - **NumPy Ground Truth & Test Suite (`tools/model-gen/stats/` & `tests/DotNodeViewer.Analysis.Tests/`):**
+    - Added deterministic generator `tools/model-gen/stats/gen_stats_truth.py` producing committed `Fixtures/stats_suite.onnx` (5.2 KB) and `Fixtures/stats_suite.truth.json` across 11 distributions/dtypes.
+    - Added 17 TUnit tests covering architecture guardrails, element decoders, NumPy ground-truth cross-check, O(chunk) allocation bound (`< 512 KiB` on 8 MiB tensor), chunk-size invariance, sampling, unsupported-input diagnostics, cancellation/progress, metric providers, JSON serialization, and CLI `stats` output modes.
+  - **CI & Packaging:** Added `DotNodeViewer.Analysis.Tests` to `.github/workflows/ci.yml` and `publish-nuget.yml`, and `DotNodeViewer.Analysis` to `publish-nuget.yml` pack step and `docs/site/docfx.json`.
+- **`README.md` & `docs/site/` Updates:**
+  - Authored [`docs/site/articles/analysis/weight-statistics.md`](../site/articles/analysis/weight-statistics.md) (Diátaxis How-To, Reference, and Explanation) and linked it in [`docs/site/articles/toc.yml`](../site/articles/toc.yml) and [`docs/site/articles/cli/reference.md`](../site/articles/cli/reference.md).
+  - Updated root [`README.md`](../../README.md) repository layout, NuGet package list, and CLI description.
+- **Deviations & Known Limitations:**
+  - Renamed `HealthFlag` (from the design sketch) to `WeightHealthIndicator` to satisfy Roslyn analyzer rule `CA1711` (`TreatWarningsAsErrors=true`).
+  - Block-quantized (`GgmlQuantizedBlock`), compressed (`EthosUCompressedWeights`), and external shard (`ExternalTensorDataReference`) payloads emit diagnostics (`IsComputed = false`) as planned; block dequantization is tracked in [#41](https://github.com/Artanis1551/dot-node-viewer/issues/41) and external shard resolution in [#53](https://github.com/Artanis1551/dot-node-viewer/issues/53).
+- **Test Count:** 374 passed (`DotNodeViewer.Core.Tests`: 249, `DotNodeViewer.Layout.Tests`: 29, `DotNodeViewer.Analysis.Tests`: 17, `DotNodeViewer.App.Tests`: 79), 0 failed, 0 skipped.
+- **Screenshots Taken:** None (no UI changes; UI panel is Stage S15, issue [#37](https://github.com/Artanis1551/dot-node-viewer/issues/37)).
+- **Verification Commands Run:**
+  - `dotnet build dot-node-viewer.sln -c Release` (0 warnings, 0 errors)
+  - All 4 TUnit test binaries (`Core`, `Layout`, `Analysis`, `App`)
+  - `dotnet pack src/DotNodeViewer.Analysis/DotNodeViewer.Analysis.csproj -c Release --no-build`
+  - `dotnet publish tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj -c Release -p:PublishAot=true`
+  - `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml')); yaml.safe_load(open('.github/workflows/publish-nuget.yml'))"`

@@ -35,20 +35,22 @@ dot-node-viewer.sln
 ├── src/
 │   ├── DotNodeViewer.Core/       # Pure C# Unified Graph IR + format detectors & streaming readers
 │   ├── DotNodeViewer.Layout/     # Pure C# Sugiyama/dagre layered graph layout (depends ONLY on Core)
+│   ├── DotNodeViewer.Analysis/   # Pure C# UI-free analysis: streaming weight statistics, histograms, health flags (depends ONLY on Core)
 │   ├── DotNodeViewer.App/        # Shared Avalonia UI, ViewModels, GraphCanvas, Themes (depends on Core + Layout)
 │   ├── DotNodeViewer.Desktop/    # Cross-platform desktop executable (Linux / macOS / Windows)
 │   └── DotNodeViewer.Browser/    # WebAssembly (net8.0, browser-wasm) head
 ├── tools/
-│   ├── DotNodeViewer.Cli/        # CLI tool: detect, inspect, snapshot
-│   └── model-gen/                # Deterministic Python scripts + pinned requirements (onnx/, tf/, torch/)
+│   ├── DotNodeViewer.Cli/        # CLI tool: detect, inspect, snapshot, cmdstream, stats
+│   └── model-gen/                # Deterministic Python scripts + pinned requirements (onnx/, tf/, torch/, stats/)
 ├── docs/
 │   ├── site/                     # DocFX documentation website source (Diátaxis guides + C# API reference)
-│   ├── adr/                      # Architecture Decision Records (0001..0006+)
+│   ├── adr/                      # Architecture Decision Records (0001..0012+)
 │   ├── design/                   # Design documents (design system, Analysis package)
 │   └── roadmap/                  # PROGRESS.md and sequential stage briefs (S00..S14)
 └── tests/
     ├── DotNodeViewer.Core.Tests/ # TUnit tests: synthetic fixtures + manifest-driven golden snapshots
     ├── DotNodeViewer.Layout.Tests/
+    ├── DotNodeViewer.Analysis.Tests/
     └── DotNodeViewer.App.Tests/  # Headless Avalonia + ViewModel tests
 ```
 
@@ -221,12 +223,14 @@ The core model parsing, layout engines, and CLI tool are packaged as independent
 
 * **`DotNodeViewer.Core`**: Pure C# Unified Graph IR, format detectors, streaming readers for ONNX, TFLite, ExecuTorch, PyTorch, Keras, MLIR and GGUF, plus lazy tensor data loaders.
 * **`DotNodeViewer.Layout`**: Pure C# Sugiyama-style layered graph layout engine and spatial grid index for neural network topologies.
-* **`DotNodeViewer.Cli`**: Cross-platform `.NET 8` Global Tool (`dot-node-viewer`) for format detection, graph inspection, golden snapshots, and NPU command stream disassembly.
+* **`DotNodeViewer.Analysis`**: Pure C# UI-free analysis library for streaming weight statistics, histograms, health indicators, and node metric providers.
+* **`DotNodeViewer.Cli`**: Cross-platform `.NET 8` Global Tool (`dot-node-viewer`) for format detection, graph inspection, golden snapshots, NPU command stream disassembly, and streaming weight statistics (`stats`).
 
 ```bash
 # Install libraries in your .NET 8+ project (from NuGet.org)
 dotnet add package DotNodeViewer.Core
 dotnet add package DotNodeViewer.Layout
+dotnet add package DotNodeViewer.Analysis
 
 # Install CLI as a .NET Global Tool
 dotnet tool install -g DotNodeViewer.Cli
@@ -234,6 +238,7 @@ dotnet tool install -g DotNodeViewer.Cli
 # Pack NuGet packages locally
 dotnet pack src/DotNodeViewer.Core -c Release -o ./artifacts/packages
 dotnet pack src/DotNodeViewer.Layout -c Release -o ./artifacts/packages
+dotnet pack src/DotNodeViewer.Analysis -c Release -o ./artifacts/packages
 dotnet pack tools/DotNodeViewer.Cli -c Release -o ./artifacts/packages
 
 # Cut and verify a SemVer release tag (maintainers)

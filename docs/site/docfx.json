@@ -7,7 +7,8 @@
           "src": "../..",
           "files": [
             "src/DotNodeViewer.Core/DotNodeViewer.Core.csproj",
-            "src/DotNodeViewer.Layout/DotNodeViewer.Layout.csproj"
+            "src/DotNodeViewer.Layout/DotNodeViewer.Layout.csproj",
+            "src/DotNodeViewer.Analysis/DotNodeViewer.Analysis.csproj"
           ]
         }
       ],
