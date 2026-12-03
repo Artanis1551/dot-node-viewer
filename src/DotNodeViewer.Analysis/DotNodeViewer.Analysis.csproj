@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DotNodeViewer.Analysis</RootNamespace>
+    <AssemblyName>DotNodeViewer.Analysis</AssemblyName>
+    <PackageId>DotNodeViewer.Analysis</PackageId>
+    <Description>UI-free neural network model analysis: streaming weight statistics, health flags, histograms and metric providers built on DotNodeViewer.Core.</Description>
+    <PackageTags>neural-networks;onnx;tflite;pytorch;weights;statistics;quantization;machine-learning;analysis;aot</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DotNodeViewer.Core\DotNodeViewer.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DotNodeViewer.Analysis.Tests" />
+  </ItemGroup>
+</Project>

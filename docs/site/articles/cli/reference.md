@@ -47,7 +47,11 @@ Commands:
   inspect <file> [--expand-delegates]    Print a human-readable model graph summary
   snapshot <file> --id <model-id>        Print the golden .expected.json topology snapshot
   cmdstream <file> [--node <name>]       Disassemble NPU hardware command stream
+  stats <file> [options]                 Compute streaming weight statistics (table, --json, or --csv)
 ```
+
+> [!TIP]
+> See [**Weight Statistics (`DotNodeViewer.Analysis`)**](../analysis/weight-statistics.md) for the full `stats` options (`--tensor`, `--sort`, `--top`, `--sample`, `--summary`, `--json`, `--csv`, `--no-progress`), health indicators, and JSON schema.
 
 ---
 

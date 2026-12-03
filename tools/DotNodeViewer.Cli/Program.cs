@@ -5,7 +5,7 @@ using DotNodeViewer.Core.Ir;
 namespace DotNodeViewer.Cli;
 
 /// <summary>
-/// Provides the command-line entry point for <c>DotNodeViewer.Cli</c>, supporting <c>detect</c>, <c>inspect</c>, <c>cmdstream</c>, and <c>snapshot</c> commands.
+/// Provides the command-line entry point for <c>DotNodeViewer.Cli</c>, supporting <c>detect</c>, <c>inspect</c>, <c>cmdstream</c>, <c>snapshot</c>, and <c>stats</c> commands.
 /// </summary>
 public static class Program
 {
@@ -14,8 +14,24 @@ public static class Program
     /// </summary>
     /// <param name="args">The command-line arguments passed to the CLI tool.</param>
     /// <returns>A task representing the asynchronous execution and returning the process exit code (<c>0</c> for success, non-zero for errors).</returns>
-    public static Task<int> Main(string[] args) =>
-        RunAsync(args, Console.Out, Console.Error, ModelFormatRegistry.Default);
+    public static async Task<int> Main(string[] args)
+    {
+        using CancellationTokenSource cts = new();
+        ConsoleCancelEventHandler handler = (_, e) =>
+        {
+            e.Cancel = true;
+            cts.Cancel();
+        };
+        Console.CancelKeyPress += handler;
+        try
+        {
+            return await RunAsync(args, Console.Out, Console.Error, ModelFormatRegistry.Default, cts.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            Console.CancelKeyPress -= handler;
+        }
+    }
 
     /// <summary>
     /// Executes the CLI command using the supplied output writers and <see cref="ModelFormatRegistry"/>.
@@ -24,12 +40,14 @@ public static class Program
     /// <param name="stdout">The writer for standard output.</param>
     /// <param name="stderr">The writer for error output.</param>
     /// <param name="registry">An optional custom <see cref="ModelFormatRegistry"/>; defaults to <see cref="ModelFormatRegistry.Default"/>.</param>
+    /// <param name="cancellationToken">An optional token that cancels long-running commands.</param>
     /// <returns>A task representing the asynchronous execution and returning the exit code.</returns>
     public static async Task<int> RunAsync(
         string[] args,
         TextWriter stdout,
         TextWriter stderr,
-        ModelFormatRegistry? registry = null)
+        ModelFormatRegistry? registry = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(stdout);
@@ -66,8 +84,14 @@ public static class Program
                 "inspect" => await ExecuteInspectAsync(filePath, args, stdout, activeRegistry).ConfigureAwait(false),
                 "cmdstream" => await ExecuteCmdStreamAsync(filePath, args, stdout, stderr, activeRegistry).ConfigureAwait(false),
                 "snapshot" => await ExecuteSnapshotAsync(filePath, args, stdout, stderr, activeRegistry).ConfigureAwait(false),
+                "stats" => await StatsCommand.ExecuteAsync(filePath, args, stdout, stderr, activeRegistry, cancellationToken).ConfigureAwait(false),
                 _ => await HandleUnknownCommandAsync(args[0], stderr).ConfigureAwait(false),
             };
+        }
+        catch (OperationCanceledException)
+        {
+            await stderr.WriteLineAsync("Canceled.").ConfigureAwait(false);
+            return 130;
         }
         catch (ModelParseException ex)
         {
@@ -342,5 +366,7 @@ public static class Program
         writer.WriteLine("  inspect <file> [--expand-delegates]          Print a human-readable model graph summary");
         writer.WriteLine("  cmdstream <file> [--node <name>]            Print raw disassembled NPU register commands");
         writer.WriteLine("  snapshot <file> --id <model-id>             Print the golden .expected.json topology snapshot");
+        writer.WriteLine("  stats <file> [options]                      Compute streaming weight statistics (table, --json, or --csv)");
+        writer.WriteLine("        [--tensor <glob>] [--sort <metric>] [--top <N>] [--sample <N>] [--summary] [--no-progress]");
     }
 }

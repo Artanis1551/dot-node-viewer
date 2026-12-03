@@ -16,6 +16,8 @@
       href: visualizer/inspecting-ethos-u-delegates.md
     - name: Embedding GraphCanvas in Avalonia
       href: visualizer/embedding-controls.md
+    - name: Analyzing Weight Statistics
+      href: analysis/weight-statistics.md
 - name: Reference
   items:
     - name: Supported Model Formats

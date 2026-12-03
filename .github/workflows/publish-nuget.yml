@@ -131,6 +131,7 @@ jobs:
         run: |
           dotnet test tests/DotNodeViewer.Core.Tests -c Release --no-build -- --output Detailed
           dotnet test tests/DotNodeViewer.Layout.Tests -c Release --no-build -- --output Detailed
+          dotnet test tests/DotNodeViewer.Analysis.Tests -c Release --no-build -- --output Detailed
           dotnet test tests/DotNodeViewer.App.Tests -c Release --no-build -- --output Detailed
 
       - name: Ensure NativeAOT build prerequisites
@@ -158,6 +159,12 @@ jobs:
             -p:PackageVersion=${{ steps.parse_version.outputs.version }} \
             -o ./artifacts/packages
           dotnet pack src/DotNodeViewer.Layout/DotNodeViewer.Layout.csproj \
+            -c Release \
+            --no-build \
+            -p:Version=${{ steps.parse_version.outputs.version }} \
+            -p:PackageVersion=${{ steps.parse_version.outputs.version }} \
+            -o ./artifacts/packages
+          dotnet pack src/DotNodeViewer.Analysis/DotNodeViewer.Analysis.csproj \
             -c Release \
             --no-build \
             -p:Version=${{ steps.parse_version.outputs.version }} \
