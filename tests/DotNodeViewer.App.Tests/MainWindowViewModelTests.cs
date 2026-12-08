@@ -353,6 +353,23 @@ public sealed class MainWindowViewModelTests
         await Assert.That(vm.CurrentLayout!.Nodes.Count).IsGreaterThan(0);
     }
 
+    [Test]
+    public async Task LoadModelAsync_Pt2AndMlir_UsesCanonicalModelFormatInfoDisplayString()
+    {
+        string pt2Path = ResolveFixturePath("pytorch_pt2/tiny_cnn_export.pt2");
+        string mlirPath = ResolveFixturePath("mlir/tiny_tosa.mlir");
+
+        MainWindowViewModel vm = new();
+
+        await vm.LoadModelAsync(pt2Path);
+        await Assert.That(vm.HasModel).IsTrue();
+        await Assert.That(vm.FormatDisplayName).StartsWith("PyTorch ExportedProgram (.pt2)");
+
+        await vm.LoadModelAsync(mlirPath);
+        await Assert.That(vm.HasModel).IsTrue();
+        await Assert.That(vm.FormatDisplayName).StartsWith("MLIR");
+    }
+
     private static string ResolveFixturePath(string relative)
     {
         string? dir = AppContext.BaseDirectory;
