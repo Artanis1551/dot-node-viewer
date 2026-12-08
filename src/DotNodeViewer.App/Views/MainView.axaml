@@ -303,7 +303,7 @@
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource ShellTextPrimaryBrush}"
                        HorizontalAlignment="Center" />
-            <TextBlock Text="Drop an ONNX, TensorFlow Lite, ExecuTorch, PyTorch, Keras, or GGUF model file here to inspect its architecture."
+            <TextBlock Text="Drop an ONNX, TensorFlow Lite, ExecuTorch, PyTorch, Keras, MLIR, or GGUF model file here to inspect its architecture."
                        FontSize="13"
                        Foreground="{DynamicResource ShellTextSecondaryBrush}"
                        HorizontalAlignment="Center"
@@ -366,29 +366,20 @@
                        FontSize="11"
                        Foreground="{DynamicResource ShellTextSecondaryBrush}"
                        HorizontalAlignment="Center" />
-            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
-              <Border Classes="format-pill">
-                <TextBlock Text="ONNX (.onnx)" />
-              </Border>
-              <Border Classes="format-pill">
-                <TextBlock Text="TensorFlow Lite (.tflite)" />
-              </Border>
-              <Border Classes="format-pill">
-                <TextBlock Text="ExecuTorch (.pte)" />
-              </Border>
-              <Border Classes="format-pill">
-                <TextBlock Text="PyTorch (.pt, .pt2)" />
-              </Border>
-              <Border Classes="format-pill">
-                <TextBlock Text="Keras (.keras, .h5)" />
-              </Border>
-              <Border Classes="format-pill">
-                <TextBlock Text="MLIR (.mlir, .mlirbc)" />
-              </Border>
-              <Border Classes="format-pill">
-                <TextBlock Text="GGUF (.gguf)" />
-              </Border>
-            </WrapPanel>
+            <ItemsControl ItemsSource="{Binding SupportedFormatPills}" HorizontalAlignment="Center">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <Border Classes="format-pill">
+                    <TextBlock Text="{Binding}" />
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
 
         </StackPanel>
@@ -691,29 +682,20 @@
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource ShellTextSecondaryBrush}"
                            HorizontalAlignment="Center" />
-                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                  <Border Classes="format-pill">
-                    <TextBlock Text="ONNX (.onnx)" />
-                  </Border>
-                  <Border Classes="format-pill">
-                    <TextBlock Text="TensorFlow Lite (.tflite)" />
-                  </Border>
-                  <Border Classes="format-pill">
-                    <TextBlock Text="ExecuTorch (.pte)" />
-                  </Border>
-                  <Border Classes="format-pill">
-                    <TextBlock Text="PyTorch (.pt, .pt2)" />
-                  </Border>
-                  <Border Classes="format-pill">
-                    <TextBlock Text="Keras (.keras, .h5)" />
-                  </Border>
-                  <Border Classes="format-pill">
-                    <TextBlock Text="MLIR (.mlir, .mlirbc)" />
-                  </Border>
-                  <Border Classes="format-pill">
-                    <TextBlock Text="GGUF (.gguf)" />
-                  </Border>
-                </WrapPanel>
+                <ItemsControl ItemsSource="{Binding SupportedFormatPills}" HorizontalAlignment="Center">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <Border Classes="format-pill">
+                        <TextBlock Text="{Binding}" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
               </StackPanel>
             </Border>
 

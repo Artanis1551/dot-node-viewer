@@ -46,6 +46,104 @@ public sealed class ModelFormatRegistry
     }
 
     /// <summary>
+    /// Gets a snapshot of all registered model formats paired with their normalized supported file extensions.
+    /// </summary>
+    /// <value>A read-only list of <see cref="RegisteredFormatDescriptor"/> items in detection priority order.</value>
+    public IReadOnlyList<RegisteredFormatDescriptor> RegisteredFormatDescriptors
+    {
+        get
+        {
+            RegistrationEntry[] snapshot = GetSnapshot();
+            RegisteredFormatDescriptor[] result = new RegisteredFormatDescriptor[snapshot.Length];
+            for (int i = 0; i < snapshot.Length; i++)
+            {
+                IModelFormatDetector detector = snapshot[i].Detector;
+                result[i] = new RegisteredFormatDescriptor(
+                    detector.Format,
+                    NormalizeExtensions(detector.FileExtensions));
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// Gets the distinct normalized lowercase file extensions (with leading <c>.</c>) across all registered formats.
+    /// </summary>
+    /// <value>A read-only list of supported file extensions in registration order.</value>
+    public IReadOnlyList<string> SupportedExtensions
+    {
+        get
+        {
+            RegistrationEntry[] snapshot = GetSnapshot();
+            List<string> extensions = [];
+            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < snapshot.Length; i++)
+            {
+                IReadOnlyList<string> declared = snapshot[i].Detector.FileExtensions;
+                for (int j = 0; j < declared.Count; j++)
+                {
+                    if (TryNormalizeExtension(declared[j], out string normalized) && seen.Add(normalized))
+                    {
+                        extensions.Add(normalized);
+                    }
+                }
+            }
+
+            return extensions;
+        }
+    }
+
+    /// <summary>
+    /// Determines whether the specified file extension matches any registered model format.
+    /// </summary>
+    /// <param name="extension">The file extension (with or without a leading <c>.</c>).</param>
+    /// <returns><see langword="true"/> if a registered format declares <paramref name="extension"/>; otherwise, <see langword="false"/>.</returns>
+    public bool IsSupportedExtension(string? extension)
+    {
+        if (!TryNormalizeExtension(extension, out string normalized))
+        {
+            return false;
+        }
+
+        RegistrationEntry[] snapshot = GetSnapshot();
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            IReadOnlyList<string> declared = snapshot[i].Detector.FileExtensions;
+            for (int j = 0; j < declared.Count; j++)
+            {
+                if (TryNormalizeExtension(declared[j], out string candidate) &&
+                    string.Equals(candidate, normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Gets the normalized lowercase file extensions registered for the specified <paramref name="formatId"/>.
+    /// </summary>
+    /// <param name="formatId">The format identifier to look up.</param>
+    /// <returns>A read-only list of normalized file extensions, or an empty list if the format is not registered or declares no extensions.</returns>
+    public IReadOnlyList<string> GetExtensions(ModelFormatId formatId)
+    {
+        RegistrationEntry[] snapshot = GetSnapshot();
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            if (string.Equals(snapshot[i].Detector.Format.Id.Value, formatId.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                return NormalizeExtensions(snapshot[i].Detector.FileExtensions);
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>
     /// Registers a format detector and its corresponding streaming reader.
     /// </summary>
     /// <param name="detector">The detector used to probe candidate model streams.</param>
@@ -207,6 +305,46 @@ public sealed class ModelFormatRegistry
         {
             return [.. _entries];
         }
+    }
+
+    private static string[] NormalizeExtensions(IReadOnlyList<string> extensions)
+    {
+        if (extensions.Count == 0)
+        {
+            return [];
+        }
+
+        List<string> normalized = new(extensions.Count);
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < extensions.Count; i++)
+        {
+            if (TryNormalizeExtension(extensions[i], out string ext) && seen.Add(ext))
+            {
+                normalized.Add(ext);
+            }
+        }
+
+        return [.. normalized];
+    }
+
+    private static bool TryNormalizeExtension(string? extension, out string normalized)
+    {
+        if (string.IsNullOrWhiteSpace(extension))
+        {
+            normalized = string.Empty;
+            return false;
+        }
+
+        string trimmed = extension.Trim();
+        if (trimmed.Length == 1 && trimmed[0] == '.')
+        {
+            normalized = string.Empty;
+            return false;
+        }
+
+        string lower = trimmed.ToLowerInvariant();
+        normalized = lower.StartsWith('.') ? lower : string.Concat(".", lower);
+        return true;
     }
 
     private readonly record struct RegistrationEntry(

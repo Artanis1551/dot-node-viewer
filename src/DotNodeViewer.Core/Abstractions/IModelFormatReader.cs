@@ -14,12 +14,27 @@ public interface IModelFormatDetector
     ModelFormatInfo Format { get; }
 
     /// <summary>
+    /// Gets the canonical file extensions associated with this model format (for example, <c>[".onnx"]</c> or <c>[".pt", ".pth"]</c>).
+    /// </summary>
+    /// <value>A read-only list of file extensions, or an empty list if none are declared.</value>
+    IReadOnlyList<string> FileExtensions => [];
+
+    /// <summary>
     /// Determines whether the model stream represented by <paramref name="probe"/> can be read by this format's parser.
     /// </summary>
     /// <param name="probe">The non-destructive probe over the candidate model stream.</param>
     /// <returns><see langword="true"/> if the stream matches this model format; otherwise, <see langword="false"/>.</returns>
     bool CanRead(ModelProbe probe);
 }
+
+/// <summary>
+/// Describes a registered model format together with its normalized supported file extensions.
+/// </summary>
+/// <param name="Format">The format metadata descriptor.</param>
+/// <param name="FileExtensions">The normalized lowercase file extensions (with leading <c>.</c>) associated with <paramref name="Format"/>.</param>
+public sealed record RegisteredFormatDescriptor(
+    ModelFormatInfo Format,
+    IReadOnlyList<string> FileExtensions);
 
 /// <summary>
 /// Reads a seekable neural network model <see cref="Stream"/> and extracts its <see cref="ModelGraph"/> topology without eagerly loading raw weight buffers.

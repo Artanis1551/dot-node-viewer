@@ -22,6 +22,9 @@ internal sealed class GgufFormatDetector : IModelFormatDetector
     public ModelFormatInfo Format { get; } = new(ModelFormatId.Gguf, "GGUF");
 
     /// <inheritdoc />
+    public IReadOnlyList<string> FileExtensions { get; } = [".gguf"];
+
+    /// <inheritdoc />
     public bool CanRead(ModelProbe probe)
     {
         ArgumentNullException.ThrowIfNull(probe);

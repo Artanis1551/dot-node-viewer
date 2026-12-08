@@ -20,6 +20,9 @@ internal sealed class OnnxFormatDetector : IModelFormatDetector
     public ModelFormatInfo Format { get; } = new(ModelFormatId.Onnx, "ONNX");
 
     /// <inheritdoc/>
+    public IReadOnlyList<string> FileExtensions { get; } = [".onnx"];
+
+    /// <inheritdoc/>
     public bool CanRead(ModelProbe probe)
     {
         ArgumentNullException.ThrowIfNull(probe);

@@ -22,6 +22,9 @@ internal sealed class MlirFormatDetector : IModelFormatDetector
     public ModelFormatInfo Format { get; } = new(ModelFormatId.Mlir, "MLIR");
 
     /// <inheritdoc/>
+    public IReadOnlyList<string> FileExtensions { get; } = [".mlir", ".mlirbc"];
+
+    /// <inheritdoc/>
     public bool CanRead(ModelProbe probe)
     {
         ArgumentNullException.ThrowIfNull(probe);
