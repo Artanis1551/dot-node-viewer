@@ -810,7 +810,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             ModelName = modelName;
             Title = $"{ModelName} — dot-node-viewer";
 
-            FormatDisplayName = FormatModelFormatInfo(model.Format);
+            FormatDisplayName = model.Format.ToDisplayString();
             ProducerName = string.IsNullOrWhiteSpace(model.Producer) ? "Unknown Producer" : model.Producer;
 
             TotalNodeCount = model.Subgraphs.Sum(s => s.Nodes.Count);
@@ -1245,8 +1245,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
             for (int i = 0; i < gn.Attributes.Count; i++)
             {
                 NodeAttribute attr = gn.Attributes[i];
-                string typeName = GetAttributeTypeName(attr.Value);
-                string valText = FormatAttributeValue(attr.Value);
+                string typeName = IrFormatting.GetAttributeTypeName(attr.Value);
+                string valText = IrFormatting.FormatAttributeValue(attr.Value);
 
                 Subgraph? nestedGraph = attr.Value is AttributeValue.Graph g ? g.Value : null;
                 IReadOnlyList<Subgraph>? nestedGraphList = attr.Value is AttributeValue.GraphList gl ? gl.Values : null;
@@ -1354,42 +1354,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             }
         }
     }
-
-    private static string GetAttributeTypeName(AttributeValue value) => value switch
-    {
-        AttributeValue.Int64 => "Int64",
-        AttributeValue.Float64 => "Float64",
-        AttributeValue.Bool => "Bool",
-        AttributeValue.String => "String",
-        AttributeValue.Int64List => "Int64[]",
-        AttributeValue.Float64List => "Float64[]",
-        AttributeValue.StringList => "String[]",
-        AttributeValue.DataTypeValue => "DataType",
-        AttributeValue.ShapeValue => "TensorShape",
-        AttributeValue.Tensor => "Tensor",
-        AttributeValue.Graph => "Graph",
-        AttributeValue.GraphList => "Graph[]",
-        AttributeValue.Bytes => "Bytes",
-        _ => "Attribute"
-    };
-
-    private static string FormatAttributeValue(AttributeValue value) => value switch
-    {
-        AttributeValue.Int64 v => v.Value.ToString(CultureInfo.InvariantCulture),
-        AttributeValue.Float64 v => v.Value.ToString("G6", CultureInfo.InvariantCulture),
-        AttributeValue.Bool v => v.Value ? "true" : "false",
-        AttributeValue.String v => $"\"{v.Value}\"",
-        AttributeValue.Int64List v => $"[{string.Join(", ", v.Values)}]",
-        AttributeValue.Float64List v => $"[{string.Join(", ", v.Values.Select(x => x.ToString("G4", CultureInfo.InvariantCulture)))}]",
-        AttributeValue.StringList v => $"[{string.Join(", ", v.Values.Select(s => $"\"{s}\""))}]",
-        AttributeValue.DataTypeValue v => v.Value.ToString(),
-        AttributeValue.ShapeValue v => v.Value.ToDisplayString(),
-        AttributeValue.Tensor v => $"Tensor<{v.Value.Descriptor.DataType}>{v.Value.Descriptor.Shape?.ToDisplayString() ?? "[]"}",
-        AttributeValue.Graph v => $"Graph '{v.Value.Name}'",
-        AttributeValue.GraphList v => $"Graphs ({v.Values.Count})",
-        AttributeValue.Bytes v => $"Bytes ({v.Slice.ByteLength} bytes)",
-        _ => value.ToString() ?? string.Empty
-    };
 
     private void PopulateSubgraphSummaries(Subgraph subgraph)
     {
@@ -1591,8 +1555,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 isQuantized: false);
         }
 
-        string shapeText = tensor.Descriptor.Shape?.ToDisplayString() ?? "[]";
-        string dataTypeName = tensor.Descriptor.DataType.ToString();
+        string shapeText = IrFormatting.FormatShape(tensor.Descriptor.Shape);
+        string dataTypeName = IrFormatting.FormatDataType(tensor.Descriptor.DataType);
         bool isQuant = tensor.Descriptor.Quantization is not null || IsQuantizedDataType(tensor.Descriptor.DataType);
 
         string badge;
@@ -1605,16 +1569,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
             badge = tensor.Descriptor.DataType is DataType.UInt8 or DataType.QuantizedUInt8 ? "UINT8" : "INT8";
             bgKey = "QuantInt8BackgroundBrush";
             fgKey = "QuantInt8ForegroundBrush";
-            details = affine.Scale.Count > 0
-                ? string.Format(CultureInfo.InvariantCulture, "Scale: {0:G4}, ZP: {1}", affine.Scale[0], affine.ZeroPoint.Count > 0 ? affine.ZeroPoint[0] : 0)
-                : "Affine Quantization";
+            details = IrFormatting.FormatQuantization(affine);
         }
         else if (tensor.Descriptor.Quantization is BlockQuantization block)
         {
             badge = string.IsNullOrWhiteSpace(block.Scheme) ? $"INT{block.Bits}" : block.Scheme;
             bgKey = block.Bits <= 4 ? "QuantInt4BackgroundBrush" : "QuantInt8BackgroundBrush";
             fgKey = block.Bits <= 4 ? "QuantInt4ForegroundBrush" : "QuantInt8ForegroundBrush";
-            details = $"{block.Scheme} · Block size: {block.BlockSize}, {block.Bits}-bit";
+            details = IrFormatting.FormatQuantization(block);
         }
         else if (tensor.Descriptor.DataType is DataType.Int4 or DataType.UInt4)
         {
@@ -1662,22 +1624,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             or DataType.QuantizedUInt8
             or DataType.QuantizedInt16
             or DataType.QuantizedInt32;
-
-    private static string FormatModelFormatInfo(ModelFormatInfo info)
-    {
-        string id = info.Id.Value switch
-        {
-            "onnx" => "ONNX",
-            "tflite" => "TensorFlow Lite",
-            "executorch" => "ExecuTorch",
-            "pytorch" => "PyTorch",
-            "keras" => "Keras",
-            "gguf" => "GGUF",
-            _ => info.Id.Value.ToUpperInvariant()
-        };
-        string version = string.IsNullOrWhiteSpace(info.Version) ? string.Empty : $" ({info.Version})";
-        return $"{id}{version}";
-    }
 
     private void UpdateRecentFiles(string path)
     {

@@ -168,8 +168,8 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(tensor);
 
         TensorName = tensor.Name;
-        DataTypeText = tensor.Descriptor.DataType.ToString();
-        ShapeText = tensor.Descriptor.Shape?.ToDisplayString() ?? "[]";
+        DataTypeText = IrFormatting.FormatDataType(tensor.Descriptor.DataType);
+        ShapeText = IrFormatting.FormatShape(tensor.Descriptor.Shape);
         PreviewValues.Clear();
         ErrorMessage = null;
         SampledElementCount = 0;
@@ -186,14 +186,12 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
         if (tensor.Descriptor.Quantization is AffineQuantization affine)
         {
             HasDequantization = true;
-            double scale = affine.Scale.Count > 0 ? affine.Scale[0] : 1.0;
-            long zp = affine.ZeroPoint.Count > 0 ? affine.ZeroPoint[0] : 0;
-            QuantizationDescription = string.Create(CultureInfo.InvariantCulture, $"Scale: {scale:G6}, Zero-Point: {zp}");
+            QuantizationDescription = IrFormatting.FormatQuantization(affine);
         }
         else if (tensor.Descriptor.Quantization is BlockQuantization block)
         {
-            DataTypeText = $"{block.Scheme} ({tensor.Descriptor.DataType})";
-            QuantizationDescription = string.Create(CultureInfo.InvariantCulture, $"{block.Scheme} (Block Size: {block.BlockSize}, {block.Bits}-bit)");
+            DataTypeText = $"{block.Scheme} ({IrFormatting.FormatDataType(tensor.Descriptor.DataType)})";
+            QuantizationDescription = IrFormatting.FormatQuantization(block);
         }
 
         if (tensor.Data is null)
