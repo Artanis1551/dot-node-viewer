@@ -19,6 +19,9 @@ internal sealed class ExecuTorchFormatDetector : IModelFormatDetector
     public ModelFormatInfo Format { get; } = new(ModelFormatId.ExecuTorch, "ExecuTorch");
 
     /// <inheritdoc/>
+    public IReadOnlyList<string> FileExtensions { get; } = [".pte"];
+
+    /// <inheritdoc/>
     public bool CanRead(ModelProbe probe)
     {
         ArgumentNullException.ThrowIfNull(probe);

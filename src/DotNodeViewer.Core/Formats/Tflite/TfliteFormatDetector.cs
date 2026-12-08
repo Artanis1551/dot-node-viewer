@@ -19,6 +19,9 @@ internal sealed class TfliteFormatDetector : IModelFormatDetector
     public ModelFormatInfo Format { get; } = new(ModelFormatId.Tflite, "TensorFlow Lite");
 
     /// <inheritdoc/>
+    public IReadOnlyList<string> FileExtensions { get; } = [".tflite"];
+
+    /// <inheritdoc/>
     public bool CanRead(ModelProbe probe)
     {
         ArgumentNullException.ThrowIfNull(probe);

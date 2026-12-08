@@ -17,6 +17,9 @@ internal sealed class PyTorchPt2FormatDetector : IModelFormatDetector
     public ModelFormatInfo Format { get; } = new(ModelFormatId.PyTorchPt2, "PyTorch ExportedProgram (.pt2)");
 
     /// <inheritdoc/>
+    public IReadOnlyList<string> FileExtensions { get; } = [".pt2"];
+
+    /// <inheritdoc/>
     public bool CanRead(ModelProbe probe)
     {
         ArgumentNullException.ThrowIfNull(probe);

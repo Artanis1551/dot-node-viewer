@@ -18,6 +18,9 @@ internal sealed class PyTorchFormatDetector : IModelFormatDetector
     public ModelFormatInfo Format { get; } = new(ModelFormatId.PyTorch, "PyTorch (.pt/.pth)");
 
     /// <inheritdoc/>
+    public IReadOnlyList<string> FileExtensions { get; } = [".pt", ".pth"];
+
+    /// <inheritdoc/>
     public bool CanRead(ModelProbe probe)
     {
         ArgumentNullException.ThrowIfNull(probe);

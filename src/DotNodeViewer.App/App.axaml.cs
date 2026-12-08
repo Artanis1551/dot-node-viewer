@@ -8,6 +8,7 @@ using DotNodeViewer.App.IO;
 using DotNodeViewer.App.Platform.Linux;
 using DotNodeViewer.App.ViewModels;
 using DotNodeViewer.App.Views;
+using DotNodeViewer.Core.Abstractions;
 using DotNodeViewer.Core.Ir;
 using DotNodeViewer.Layout;
 
@@ -155,14 +156,7 @@ public sealed class App : Application
                         {
                             Title = "Open Neural Network Model",
                             AllowMultiple = false,
-                            FileTypeFilter =
-                            [
-                                new FilePickerFileType("All Supported Models (*.onnx, *.tflite, *.pte, *.pt, *.pt2, *.keras, *.h5, *.mlir, *.mlirbc, *.gguf)")
-                                {
-                                    Patterns = ["*.onnx", "*.tflite", "*.pte", "*.pt", "*.pt2", "*.keras", "*.h5", "*.mlir", "*.mlirbc", "*.gguf"]
-                                },
-                                FilePickerFileTypes.All
-                            ]
+                            FileTypeFilter = ModelFilePickerHelper.BuildFileTypeFilters(ModelFormatRegistry.Default, includePerFormatFilters: false)
                         }).ConfigureAwait(true);
 
                         if (files is { Count: > 0 })

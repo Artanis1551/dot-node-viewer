@@ -20,6 +20,9 @@ internal sealed class KerasFormatDetector : IModelFormatDetector
     public ModelFormatInfo Format { get; } = new(ModelFormatId.Keras, "Keras (.keras/.h5)");
 
     /// <inheritdoc/>
+    public IReadOnlyList<string> FileExtensions { get; } = [".keras", ".h5"];
+
+    /// <inheritdoc/>
     public bool CanRead(ModelProbe probe)
     {
         ArgumentNullException.ThrowIfNull(probe);

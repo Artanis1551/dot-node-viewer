@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using DotNodeViewer.App.ViewModels;
 using DotNodeViewer.App.Views;
+using DotNodeViewer.Core.Abstractions;
 
 namespace DotNodeViewer.App.Tests;
 
@@ -86,6 +87,30 @@ public sealed class DragAndDropModelLoadingTests
         await Assert.That(MainWindowViewModel.CanAcceptFiles(validMlir)).IsTrue();
         await Assert.That(MainWindowViewModel.CanAcceptFiles(validGguf)).IsTrue();
         await Assert.That(MainWindowViewModel.CanAcceptFiles(mixedCase)).IsTrue();
+    }
+
+    [Test]
+    public async Task FormatExtensionsAndPills_DeriveFromModelFormatRegistry()
+    {
+        IReadOnlyList<string> expected = ModelFormatRegistry.Default.SupportedExtensions;
+        await Assert.That(MainWindowViewModel.SupportedModelExtensions).IsEquivalentTo(expected);
+
+        foreach (string ext in expected)
+        {
+            await Assert.That(MainWindowViewModel.IsSupportedModelExtension(ext)).IsTrue();
+        }
+
+        IReadOnlyList<string> pills = MainWindowViewModel.SupportedFormatPills;
+        await Assert.That(pills.Count).IsEqualTo(ModelFormatRegistry.Default.RegisteredFormatDescriptors.Count);
+        await Assert.That(pills.Any(p => p.Contains("ONNX (.onnx)", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(pills.Any(p => p.Contains("MLIR (.mlir, .mlirbc)", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(pills.Any(p => p.Contains("GGUF (.gguf)", StringComparison.Ordinal))).IsTrue();
+
+        IReadOnlyList<FilePickerFileType> filters = ModelFilePickerHelper.BuildFileTypeFilters(ModelFormatRegistry.Default);
+        await Assert.That(filters.Count).IsEqualTo(ModelFormatRegistry.Default.RegisteredFormatDescriptors.Count + 2);
+        await Assert.That(filters[0].Name).Contains("All Supported Models");
+        await Assert.That(filters[0].Patterns).IsNotNull();
+        await Assert.That(filters[0].Patterns!.Count).IsEqualTo(expected.Count);
     }
 
     [Test]

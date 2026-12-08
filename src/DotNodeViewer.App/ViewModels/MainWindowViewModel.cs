@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using DotNodeViewer.App.IO;
 using DotNodeViewer.App.Rendering;
+using DotNodeViewer.App.Views;
 using DotNodeViewer.Core.Abstractions;
 using DotNodeViewer.Core.Ir;
 using DotNodeViewer.Layout;
@@ -322,21 +323,34 @@ public sealed partial class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Supported neural network model file extensions recognized by <c>dot-node-viewer</c>.
+    /// Supported neural network model file extensions recognized by <c>dot-node-viewer</c>,
+    /// sourced from <see cref="ModelFormatRegistry.Default"/>.
     /// </summary>
-    public static readonly string[] SupportedModelExtensions =
-    [
-        ".onnx",
-        ".tflite",
-        ".pte",
-        ".pt",
-        ".pt2",
-        ".keras",
-        ".h5",
-        ".mlir",
-        ".mlirbc",
-        ".gguf"
-    ];
+    public static IReadOnlyList<string> SupportedModelExtensions => ModelFormatRegistry.Default.SupportedExtensions;
+
+    /// <summary>
+    /// Gets the formatted display pills for every model format registered in <see cref="ModelFormatRegistry.Default"/>.
+    /// </summary>
+    public static IReadOnlyList<string> SupportedFormatPills { get; } = BuildSupportedFormatPills();
+
+    /// <summary>
+    /// Formats the comma-separated list of supported model file extensions from <see cref="ModelFormatRegistry.Default"/>.
+    /// </summary>
+    /// <returns>A comma-separated extension list (for example, <c>".tflite, .pte, ..."</c>).</returns>
+    public static string FormatSupportedExtensionsList() =>
+        string.Join(", ", ModelFormatRegistry.Default.SupportedExtensions);
+
+    private static string[] BuildSupportedFormatPills()
+    {
+        IReadOnlyList<RegisteredFormatDescriptor> descriptors = ModelFormatRegistry.Default.RegisteredFormatDescriptors;
+        string[] pills = new string[descriptors.Count];
+        for (int i = 0; i < descriptors.Count; i++)
+        {
+            pills[i] = ModelFilePickerHelper.FormatPillLabel(descriptors[i]);
+        }
+
+        return pills;
+    }
 
     /// <summary>
     /// Evaluates whether any candidate file names in the specified list have a supported model format extension.
@@ -377,28 +391,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// </summary>
     /// <param name="extension">The file extension, including leading dot.</param>
     /// <returns><see langword="true"/> if supported; otherwise, <see langword="false"/>.</returns>
-    public static bool IsSupportedModelExtension(string? extension)
-    {
-        if (string.IsNullOrWhiteSpace(extension))
-        {
-            return false;
-        }
-
-        foreach (string ext in SupportedModelExtensions)
-        {
-            if (string.Equals(ext, extension, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        if (string.Equals(".pth", extension, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return false;
-    }
+    public static bool IsSupportedModelExtension(string? extension) =>
+        ModelFormatRegistry.Default.IsSupportedExtension(extension);
 
     /// <summary>
     /// Updates the drag-and-drop visual target state.
@@ -412,7 +406,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         IsDropTargetValid = isValid;
         DropTargetFeedbackMessage = feedbackMessage ?? (isValid
             ? "Release file to inspect neural network architecture"
-            : "Unsupported format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .mlir, .mlirbc, .gguf");
+            : $"Unsupported format. Supported: {FormatSupportedExtensionsList()}");
     }
 
     /// <summary>
@@ -533,7 +527,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (primary is null)
         {
             HasError = true;
-            ErrorMessage = "Unsupported file format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .mlir, .mlirbc, .gguf";
+            ErrorMessage = $"Unsupported file format. Supported: {FormatSupportedExtensionsList()}";
             StatusText = ErrorMessage;
             SetDropTargetState(isActive: true, isValid: false, feedbackMessage: ErrorMessage);
             ScheduleInvalidDropDismissal(cancellationToken);
@@ -632,7 +626,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (primary is null)
         {
             HasError = true;
-            ErrorMessage = "Unsupported file format. Supported: .onnx, .tflite, .pte, .pt, .pt2, .keras, .h5, .mlir, .mlirbc, .gguf";
+            ErrorMessage = $"Unsupported file format. Supported: {FormatSupportedExtensionsList()}";
             StatusText = ErrorMessage;
             SetDropTargetState(isActive: true, isValid: false, feedbackMessage: ErrorMessage);
             ScheduleInvalidDropDismissal(cancellationToken);

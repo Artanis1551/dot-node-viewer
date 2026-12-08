@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
 using DotNodeViewer.App.ViewModels;
+using DotNodeViewer.Core.Abstractions;
 
 namespace DotNodeViewer.App.Views;
 
@@ -39,42 +40,7 @@ public partial class MainWindow : Window
         {
             Title = "Open Neural Network Model",
             AllowMultiple = false,
-            FileTypeFilter =
-            [
-                new FilePickerFileType("All Supported Models (*.onnx, *.tflite, *.pte, *.pt, *.pt2, *.keras, *.h5, *.mlir, *.mlirbc, *.gguf)")
-                {
-                    Patterns = ["*.onnx", "*.tflite", "*.pte", "*.pt", "*.pt2", "*.keras", "*.h5", "*.mlir", "*.mlirbc", "*.gguf"]
-                },
-                new FilePickerFileType("ONNX Models (*.onnx)")
-                {
-                    Patterns = ["*.onnx"]
-                },
-                new FilePickerFileType("TensorFlow Lite Models (*.tflite)")
-                {
-                    Patterns = ["*.tflite"]
-                },
-                new FilePickerFileType("ExecuTorch Models (*.pte)")
-                {
-                    Patterns = ["*.pte"]
-                },
-                new FilePickerFileType("PyTorch Models (*.pt, *.pt2)")
-                {
-                    Patterns = ["*.pt", "*.pt2"]
-                },
-                new FilePickerFileType("Keras Models (*.keras, *.h5)")
-                {
-                    Patterns = ["*.keras", "*.h5"]
-                },
-                new FilePickerFileType("MLIR Models (*.mlir, *.mlirbc)")
-                {
-                    Patterns = ["*.mlir", "*.mlirbc"]
-                },
-                new FilePickerFileType("GGUF Models (*.gguf)")
-                {
-                    Patterns = ["*.gguf"]
-                },
-                FilePickerFileTypes.All
-            ]
+            FileTypeFilter = ModelFilePickerHelper.BuildFileTypeFilters(ModelFormatRegistry.Default)
         }).ConfigureAwait(true);
 
         return files is { Count: > 0 } ? files[0].TryGetLocalPath() : null;
