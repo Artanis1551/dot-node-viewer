@@ -1115,3 +1115,48 @@ Every stage agent MUST read this file before starting work and append a completi
   - `dotnet pack src/DotNodeViewer.Analysis/DotNodeViewer.Analysis.csproj -c Release --no-build`
   - `dotnet publish tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj -c Release -p:PublishAot=true`
   - `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/ci.yml')); yaml.safe_load(open('.github/workflows/publish-nuget.yml'))"`
+
+---
+
+### Epic #61 — Core/Analysis Extractions & Demo UI Showcase (`#63`, `#66`, `#65`, `#62`, `#64`)
+- **Stacked Branches:**
+  1. `feature/issue-63-format-extensions` → `main` (`#63`)
+  2. `feature/issue-66-ir-formatting` → `feature/issue-63-format-extensions` (`#66`)
+  3. `feature/issue-65-subgraph-search-navigation` → `feature/issue-66-ir-formatting` (`#65`)
+  4. `feature/issue-62-tensor-value-reader` → `feature/issue-65-subgraph-search-navigation` (`#62`)
+  5. `feature/issue-64-model-subgraph-summary` → `feature/issue-62-tensor-value-reader` (`#64`)
+- **Issues Addressed:** [#63](https://github.com/Artanis1551/dot-node-viewer/issues/63), [#66](https://github.com/Artanis1551/dot-node-viewer/issues/66), [#65](https://github.com/Artanis1551/dot-node-viewer/issues/65), [#62](https://github.com/Artanis1551/dot-node-viewer/issues/62), [#64](https://github.com/Artanis1551/dot-node-viewer/issues/64) (sub-issues of [#61](https://github.com/Artanis1551/dot-node-viewer/issues/61)).
+- **What Was Built:**
+  - **#63 — Supported File Extensions on `ModelFormatRegistry` + ADR 0013:**
+    - Added [`docs/adr/0013-model-format-file-extensions.md`](../adr/0013-model-format-file-extensions.md) defining the additive default interface member `IModelFormatDetector.FileExtensions`, `RegisteredFormatDescriptor`, and `ModelFormatRegistry` extension query APIs (`RegisteredFormatDescriptors`, `SupportedExtensions`, `IsSupportedExtension`, `GetExtensions`).
+    - Declared canonical extensions across all 8 built-in format detectors (`.tflite`, `.pte`, `.gguf`, `.keras`/`.h5`, `.pt2`, `.pt`/`.pth`, `.mlir`/`.mlirbc`, `.onnx`).
+    - Replaced hardcoded extension lists and format-picker filters in `DotNodeViewer.App` (`ModelFilePickerHelper`, `MainWindowViewModel`, `MainWindow.axaml.cs`, `App.axaml.cs`, `LinuxXdndDropBridge.cs`, and dynamic format-pill strips in `MainView.axaml`).
+  - **#66 — Culture-Invariant `IrFormatting` (`DotNodeViewer.Core.Ir`):**
+    - Added `IrFormatting` covering all 13 `AttributeValue` union cases (`GetAttributeTypeName`, `FormatAttributeValue`), `FormatDataType`, `FormatShape`, `FormatTensorDescriptor`, and `FormatQuantization` (per-tensor/per-channel `AffineQuantization` and `BlockQuantization`) using `CultureInfo.InvariantCulture`.
+    - Replaced `MainWindowViewModel.FormatModelFormatInfo` with `ModelFormatInfo.ToDisplayString()`, and wired `MainWindowViewModel` and `TensorInspectorViewModel` to `IrFormatting`.
+  - **#65 — Layout-Free `Subgraph` Search & Child-Subgraph Navigation (`DotNodeViewer.Core.Abstractions`):**
+    - Added `SubgraphSearchMatch`, `SubgraphSearchMatchKind`, `ChildSubgraphReference`, `GraphIndex.Search(...)`, `GraphIndex.GetChildSubgraphs(...)`, and `GraphIndex.GetAllChildSubgraphs()`.
+    - Refactored `SearchPanelViewModel.PerformSearch` to delegate to `GraphIndex.Search` and updated `PropertiesPanelView.axaml` / `MainWindowViewModel` so both single `AttributeValue.Graph` and multi-branch `AttributeValue.GraphList` attributes render individual drill-down buttons.
+  - **#62 — Bounded `TensorValueReader` & Unified Decoding (`DotNodeViewer.Core` + `Analysis` + `App`):**
+    - Promoted `ElementDecoder` from `DotNodeViewer.Analysis` to public `TensorElementDecoder` in `DotNodeViewer.Core.Abstractions` (including ONNX 2-nibble `VarintPacked` `Int4`/`UInt4` unpacking and per-tensor/per-channel `AffineQuantization` via `QuantizedDimension`).
+    - Added `TensorValueReader`, `TensorValues`, `TensorValueReadOptions`, and `TensorValueReadStatus` with bounded element-count truncation (`maxElements`), `ExternalTensorDataReference` resolver support, and explicit `CompressedWeights` / `BlockQuantized` statuses.
+    - Added `WeightStatisticsAnalyzer.AnalyzeTensorAsync` in `DotNodeViewer.Analysis`.
+    - Refactored `TensorInspectorViewModel` (~500 lines removed) to use `TensorValueReader` for bounded previews + per-channel dequantization and `WeightStatisticsAnalyzer` for streaming full-tensor stats (`StdDev`, `HealthFlags`, exact/sampled header), with a sandboxed sibling-shard resolver in `MainWindowViewModel` and upgraded Weight Inspector UI in `PropertiesPanelView.axaml`.
+  - **#64 — Zero-I/O `ModelSummary` & `SubgraphSummary` (`DotNodeViewer.Analysis.Summary` + `App`):**
+    - Added `SubgraphSummary.Compute(Subgraph)`, `ModelSummary.Compute(ModelGraph)`, and shared `TensorMetadataMetrics` so topology-only parameter/byte counts match `ModelWeightReport`.
+    - Registered `ModelSummary`, `SubgraphSummary`, and `OperatorCategory` in `AnalysisJsonContext`.
+    - Refactored `MainWindowViewModel.PopulateQuickSummary` / `PopulateSubgraphSummaries` to consume `ModelSummary` / `SubgraphSummary` and added the **Model Summary** card (parameters, weight storage, precision mix, delegate pills, and data-type storage breakdown) in `PropertiesPanelView.axaml`.
+- **`README.md` & `docs/site/` Updates:**
+  - Updated [`README.md`](../../README.md), [`docs/site/articles/library/unified-graph-ir.md`](../site/articles/library/unified-graph-ir.md), [`docs/site/articles/analysis/weight-statistics.md`](../site/articles/analysis/weight-statistics.md), [`docs/site/articles/visualizer/user-guide.md`](../site/articles/visualizer/user-guide.md), and [`docs/site/articles/toc.yml`](../site/articles/toc.yml), and added [`docs/site/articles/analysis/model-summary.md`](../site/articles/analysis/model-summary.md).
+- **New ADRs Recorded:**
+  - [`docs/adr/0013-model-format-file-extensions.md`](../adr/0013-model-format-file-extensions.md)
+- **Deviations & Known Limitations:**
+  - Live desktop screenshot capture via `computer_use` was skipped because the `computer_use` MCP tool is not configured in this environment; all new/modified views (`MainView`, `PropertiesPanelView` Model Summary card, `GraphList` drill-down buttons, and Weight Inspector) are verified via headless Avalonia tests in `DotNodeViewer.App.Tests`.
+  - Local `global.json` pins `.NET 8.0.100` while this environment has `.NET 10.0.113` installed; solution build and test binaries ran against `net8.0` targets via the installed SDK with `DOTNET_ROLL_FORWARD=LatestMajor`.
+- **Test Count:** 400 passed in local verification (`DotNodeViewer.Core.Tests`: 263, `DotNodeViewer.Layout.Tests`: 29, `DotNodeViewer.Analysis.Tests`: 23, `DotNodeViewer.App.Tests`: 85), 0 failed, 0 skipped.
+- **Verification Commands Run:**
+  - `dotnet restore dot-node-viewer.sln` (offline local cache)
+  - `dotnet build dot-node-viewer.sln -c Release --no-restore` (0 warnings, 0 errors)
+  - `dotnet publish tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj -c Release -r linux-x64 -p:PublishAot=true` (0 warnings, 0 errors; native binary `--help` verified)
+  - All 4 TUnit test binaries (`DotNodeViewer.Core.Tests`, `DotNodeViewer.Layout.Tests`, `DotNodeViewer.Analysis.Tests`, `DotNodeViewer.App.Tests`)
+

@@ -7,6 +7,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DotNodeViewer.Analysis.Summary;
 using DotNodeViewer.App.IO;
 using DotNodeViewer.App.Rendering;
 using DotNodeViewer.App.Views;
@@ -176,6 +177,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private bool _hasDelegateBlocks;
 
     [ObservableProperty]
+    private bool _hasWeightDataTypeBreakdown;
+
+    [ObservableProperty]
     private bool _hasDiagnostics;
 
     [ObservableProperty]
@@ -257,6 +261,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// Gets the aggregated operator category statistics for the current subgraph.
     /// </summary>
     public ObservableCollection<OperatorCategorySummaryItem> OperatorCategories { get; } = new();
+
+    /// <summary>
+    /// Gets the weight storage breakdown by element data type for the active model.
+    /// </summary>
+    public ObservableCollection<DataTypeWeightBreakdownItem> WeightDataTypeBreakdown { get; } = new();
 
     /// <summary>
     /// Gets the typed attribute items for the currently selected node in the Node Inspector.
@@ -1430,28 +1439,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
             Outputs.Add(CreateTensorSummaryItem(port.Name, tensor));
         }
 
-        // Count tensors and quantized tensors
-        int quantizedCount = 0;
-        foreach (TensorEdge edge in subgraph.Tensors)
-        {
-            if (edge.Descriptor.Quantization is not null || IsQuantizedDataType(edge.Descriptor.DataType))
-            {
-                quantizedCount++;
-            }
-        }
-        TotalTensorCount = subgraph.Tensors.Count;
-        QuantizedTensorCount = quantizedCount;
+        SubgraphSummary summary = SubgraphSummary.Compute(subgraph);
+        TotalTensorCount = summary.TensorCount;
+        QuantizedTensorCount = summary.QuantizedTensorCount;
 
-        // Group operators by category
         OperatorCategories.Clear();
-        Dictionary<OperatorCategory, int> categoryCounts = new();
-        foreach (GraphNode node in subgraph.Nodes)
-        {
-            OperatorCategory cat = node.Operator.Category;
-            categoryCounts[cat] = categoryCounts.TryGetValue(cat, out int existing) ? existing + 1 : 1;
-        }
-
-        foreach ((OperatorCategory cat, int count) in categoryCounts.OrderByDescending(kv => kv.Value))
+        foreach ((OperatorCategory cat, int count) in summary.OperatorCategoryCounts.OrderByDescending(kv => kv.Value))
         {
             string catName = cat.ToString();
             OperatorCategories.Add(new OperatorCategorySummaryItem(
@@ -1465,71 +1458,29 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     private void PopulateQuickSummary(ModelGraph model)
     {
-        long totalParams = 0;
-        long totalWeightBytes = 0;
-        int quantizedCount = 0;
-        int blockQuantizedCount = 0;
-        int totalTensors = 0;
-        string? delegateText = null;
+        ModelSummary summary = ModelSummary.Compute(model);
 
-        foreach (Subgraph sg in model.Subgraphs)
+        TotalParameters = summary.ParameterCount;
+        TotalParametersFormatted = FormatMetricCount(summary.ParameterCount, "params");
+        TotalWeightBytes = summary.TotalWeightBytes;
+        TotalWeightBytesFormatted = FormatByteSize(summary.TotalWeightBytes);
+
+        WeightDataTypeBreakdown.Clear();
+        foreach ((string dtype, long bytes) in summary.BytesByDataType.OrderByDescending(kv => kv.Value))
         {
-            foreach (TensorEdge t in sg.Tensors)
-            {
-                totalTensors++;
-                if (t.Descriptor.Quantization is BlockQuantization)
-                {
-                    blockQuantizedCount++;
-                    quantizedCount++;
-                }
-                else if (t.Descriptor.Quantization is not null || IsQuantizedDataType(t.Descriptor.DataType))
-                {
-                    quantizedCount++;
-                }
-
-                if (t.Kind is TensorKind.Initializer or TensorKind.Constant)
-                {
-                    if (t.Descriptor.Shape is not null)
-                    {
-                        totalParams += ComputeElementCount(t.Descriptor.Shape);
-                    }
-                    if (t.Data is TensorDataSlice s)
-                    {
-                        totalWeightBytes += s.ByteLength;
-                    }
-                }
-            }
-
-            foreach (GraphNode n in sg.Nodes)
-            {
-                string opName = n.Operator.Name;
-                if (opName.Contains("xnnpack", StringComparison.OrdinalIgnoreCase))
-                {
-                    delegateText = "Delegate: XNNPACK";
-                }
-                else if (opName.Contains("ethos-u", StringComparison.OrdinalIgnoreCase)
-                    || opName.Contains("ethosu", StringComparison.OrdinalIgnoreCase))
-                {
-                    delegateText = "Delegate: Ethos-U";
-                }
-                else if (delegateText is null && opName.Contains("delegate", StringComparison.OrdinalIgnoreCase))
-                {
-                    delegateText = $"Delegate: {opName}";
-                }
-            }
+            WeightDataTypeBreakdown.Add(new DataTypeWeightBreakdownItem(dtype, bytes, FormatByteSize(bytes)));
         }
+        HasWeightDataTypeBreakdown = WeightDataTypeBreakdown.Count > 0;
 
-        TotalParameters = totalParams;
-        TotalParametersFormatted = FormatMetricCount(totalParams, "params");
-        TotalWeightBytes = totalWeightBytes;
-        TotalWeightBytesFormatted = FormatByteSize(totalWeightBytes);
+        int quantizedCount = summary.QuantizedTensorCount;
+        int totalTensors = summary.TotalTensorCount;
 
         if (quantizedCount == 0)
         {
             PrecisionMixText = "FP32 Precision";
             PrecisionBadgeBrushKey = "QuantFp32BackgroundBrush";
         }
-        else if (blockQuantizedCount > 0)
+        else if (summary.HasBlockQuantization)
         {
             int pct = (quantizedCount * 100) / Math.Max(1, totalTensors);
             PrecisionMixText = totalTensors > 0 && quantizedCount == totalTensors
@@ -1550,6 +1501,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
             PrecisionBadgeBrushKey = "QuantInt8BackgroundBrush";
         }
 
+        string? delegateText = summary.DetectedDelegates.Count > 0
+            ? $"Delegate: {string.Join(", ", summary.DetectedDelegates)}"
+            : null;
         DelegateBlocksText = delegateText;
         HasDelegateBlocks = delegateText is not null;
     }
@@ -1565,26 +1519,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return string.Create(CultureInfo.InvariantCulture, $"{count / 1_000.0:F1}K {suffix}");
         }
         return $"{count} {suffix}";
-    }
-
-    private static long ComputeElementCount(TensorShape shape)
-    {
-        if (shape.IsScalar)
-        {
-            return 1;
-        }
-
-        long count = 1;
-        bool hasFixed = false;
-        for (int i = 0; i < shape.Dimensions.Count; i++)
-        {
-            if (shape.Dimensions[i] is TensorDimension.Fixed f)
-            {
-                count *= f.Value;
-                hasFixed = true;
-            }
-        }
-        return hasFixed ? count : 1;
     }
 
     private static string FormatByteSize(long bytes)
@@ -1616,7 +1550,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         string shapeText = IrFormatting.FormatShape(tensor.Descriptor.Shape);
         string dataTypeName = IrFormatting.FormatDataType(tensor.Descriptor.DataType);
-        bool isQuant = tensor.Descriptor.Quantization is not null || IsQuantizedDataType(tensor.Descriptor.DataType);
+        bool isQuant = SubgraphSummary.IsQuantizedTensor(tensor.Descriptor);
 
         string badge;
         string bgKey;
@@ -1673,16 +1607,6 @@ public sealed partial class MainWindowViewModel : ObservableObject
             details: details,
             tensor: tensor);
     }
-
-    private static bool IsQuantizedDataType(DataType type) =>
-        type is DataType.Int4
-            or DataType.UInt4
-            or DataType.Int8
-            or DataType.UInt8
-            or DataType.QuantizedInt8
-            or DataType.QuantizedUInt8
-            or DataType.QuantizedInt16
-            or DataType.QuantizedInt32;
 
     private void UpdateRecentFiles(string path)
     {

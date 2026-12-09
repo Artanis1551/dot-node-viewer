@@ -109,6 +109,47 @@ public sealed class PropertiesPanelViewTests
         await Assert.That(vm.NaNInfStatusText).IsEqualTo("Inf");
     }
 
+    [Test]
+    public async Task PropertiesPanelView_ModelSummaryCard_RendersParametersStorageAndBreakdown()
+    {
+        await HeadlessAppSession.DispatchAsync(async () =>
+        {
+            string modelPath = ResolveFixturePath("tflite/tiny_cnn_int8.tflite");
+            MainWindowViewModel vm = new();
+            await vm.LoadModelAsync(modelPath);
+            await Assert.That(vm.HasError).IsFalse();
+            await Assert.That(vm.HasWeightDataTypeBreakdown).IsTrue();
+            await Assert.That(vm.WeightDataTypeBreakdown.Count).IsGreaterThan(0);
+
+            PropertiesPanelView panel = new() { DataContext = vm };
+            Window host = new()
+            {
+                Width = 380,
+                Height = 720,
+                Content = panel
+            };
+            host.Show();
+            host.Measure(new Size(380, 720));
+            host.Arrange(new Rect(0, 0, 380, 720));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            Border? summaryCard = panel.GetVisualDescendants()
+                .OfType<Border>()
+                .FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == "ModelSummaryCard");
+
+            await Assert.That(summaryCard).IsNotNull();
+            await Assert.That(summaryCard!.IsVisible).IsTrue();
+
+            string allText = string.Join(" | ", summaryCard.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
+            await Assert.That(allText).Contains("Parameters");
+            await Assert.That(allText).Contains("Weight Storage");
+            await Assert.That(allText).Contains(vm.TotalParametersFormatted);
+            await Assert.That(allText).Contains(vm.PrecisionMixText);
+
+            host.Close();
+        });
+    }
+
     private static string ResolveFixturePath(string relative)
     {
         string? dir = AppContext.BaseDirectory;

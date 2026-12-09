@@ -168,10 +168,9 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
         List<TensorPlan> plans = [];
         foreach (Subgraph subgraph in graph.Subgraphs)
         {
-            HashSet<string> seen = new(StringComparer.Ordinal);
-            foreach (TensorEdge tensor in EnumerateWeightTensors(subgraph))
+            foreach (TensorEdge tensor in TensorMetadataMetrics.EnumerateUniqueWeightTensors(subgraph))
             {
-                if (!seen.Add(tensor.Name) || (options.TensorFilter is not null && !options.TensorFilter(tensor.Name)))
+                if (options.TensorFilter is not null && !options.TensorFilter(tensor.Name))
                 {
                     continue;
                 }
@@ -182,34 +181,6 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
 
         return plans;
     }
-
-    private static IEnumerable<TensorEdge> EnumerateWeightTensors(Subgraph subgraph)
-    {
-        foreach (TensorEdge tensor in subgraph.Tensors)
-        {
-            if (IsWeight(tensor))
-            {
-                yield return tensor;
-            }
-        }
-
-        foreach (GraphNode node in subgraph.Nodes)
-        {
-            foreach (NodePort port in node.Inputs)
-            {
-                foreach (TensorEdge tensor in port.Tensors)
-                {
-                    if (IsWeight(tensor))
-                    {
-                        yield return tensor;
-                    }
-                }
-            }
-        }
-    }
-
-    private static bool IsWeight(TensorEdge tensor) =>
-        tensor.Data is not null && tensor.Kind is TensorKind.Initializer or TensorKind.Constant;
 
     private static async Task<TensorStatistics> AnalyzeTensorAsync(
         TensorPlan plan,
@@ -548,7 +519,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
                 _subgraphName,
                 _tensor.Name,
                 _tensor.Kind,
-                _tensor.Data is TensorDataSlice slice ? slice.DataType : _tensor.Descriptor.DataType,
+                TensorMetadataMetrics.GetEffectiveDataType(_tensor),
                 _tensor.Descriptor.Shape?.ToDisplayString() ?? "[]",
                 byteLength,
                 isComputed,
@@ -579,12 +550,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
         }
 
         private void ByteLengthOf(out long byteLength) =>
-            byteLength = _tensor.Data switch
-            {
-                TensorDataSlice slice => slice.ByteLength,
-                ExternalTensorDataReference external => external.Length ?? 0,
-                _ => 0,
-            };
+            byteLength = TensorMetadataMetrics.GetPayloadByteLength(_tensor);
 
         private long ElementCountForReport() => TotalElements > 0 ? TotalElements : TryGetStaticElementCount(_tensor.Descriptor.Shape) ?? 0;
 

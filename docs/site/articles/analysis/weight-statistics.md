@@ -89,7 +89,8 @@ dot-node-viewer stats large.onnx --sample 500000 --summary
 
 ### Unsupported Inputs (`AnalysisDiagnostic`)
 
-Unsupported data types (`Complex64`, `Complex128`, `String`, `Resource`, `Variant`), compressed/block-quantized encodings (`EthosUCompressedWeights`, `GgmlQuantizedBlock`), and `ExternalTensorDataReference` shards do **not** throw. They produce `IsComputed = false` with an `AnalysisDiagnostic` (`UNSUPPORTED_DTYPE`, `UNSUPPORTED_ENCODING`, or `EXTERNAL_DATA_NOT_LOADED`).
+- **Single-tensor helper:** `WeightStatisticsAnalyzer.AnalyzeTensorAsync(tensor, stream, options)` streams a single `TensorEdge` from an already-open seekable `Stream` without disposing it, powered by the shared `DotNodeViewer.Core.Abstractions.TensorElementDecoder`.
+- **Unsupported inputs:** Unsupported data types (`Complex64`, `Complex128`, `String`, `Resource`, `Variant`), compressed/block-quantized encodings (`EthosUCompressedWeights`, `GgmlQuantizedBlock`), and `ExternalTensorDataReference` shards do **not** throw. They produce `IsComputed = false` with an `AnalysisDiagnostic` (`UNSUPPORTED_DTYPE`, `UNSUPPORTED_ENCODING`, or `EXTERNAL_DATA_NOT_LOADED`).
 
 ### Node Metric Providers (`IMetricProvider`)
 
