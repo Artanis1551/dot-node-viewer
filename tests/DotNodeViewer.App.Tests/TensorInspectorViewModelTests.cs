@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using DotNodeViewer.App.ViewModels;
+using DotNodeViewer.Core.Abstractions;
 using DotNodeViewer.Core.Ir;
 
 namespace DotNodeViewer.App.Tests;
@@ -89,8 +90,8 @@ public sealed class TensorInspectorViewModelTests
         TensorInspectorViewModel vm = new();
         await vm.InspectAsync(tensor, stream);
 
-        // Byte count verification: must only read 64 bytes
-        await Assert.That(stream.TotalBytesRead).IsEqualTo(64);
+        // Byte count verification: 64 bytes for TensorValueReader preview + 64 bytes for WeightStatisticsAnalyzer (128 <= 1024 stream)
+        await Assert.That(stream.TotalBytesRead).IsEqualTo(128);
         await Assert.That(vm.HasData).IsTrue();
         await Assert.That(vm.IsExternal).IsFalse();
         await Assert.That(vm.ByteLength).IsEqualTo(64);
@@ -103,7 +104,7 @@ public sealed class TensorInspectorViewModelTests
     }
 
     [Test]
-    public async Task InspectAsync_CapsReadBuffer_WhenSliceExceeds64KB()
+    public async Task InspectAsync_LargeTensor_CapsPreviewByElementCountAndComputesFullTensorStatistics()
     {
         // 100 KB payload
         const int payloadLength = 100 * 1024;
@@ -118,11 +119,15 @@ public sealed class TensorInspectorViewModelTests
         TensorInspectorViewModel vm = new();
         await vm.InspectAsync(tensor, stream);
 
-        // Max preview buffer is 64 KB (65536 bytes)
-        await Assert.That(stream.TotalBytesRead).IsEqualTo(65536);
-        await Assert.That(vm.SampledElementCount).IsEqualTo(65536);
-        // Preview items capped at 64
+        // Preview table capped at 64 elements; WeightStatisticsAnalyzer streams the full 100 KB tensor
         await Assert.That(vm.PreviewValues.Count).IsEqualTo(64);
+        await Assert.That(vm.IsPreviewTruncated).IsTrue();
+        await Assert.That(vm.TotalElementCount).IsEqualTo(payloadLength);
+        await Assert.That(vm.SampledElementCount).IsEqualTo(payloadLength);
+        await Assert.That(vm.IsExactStatistics).IsTrue();
+        await Assert.That(vm.HasStatistics).IsTrue();
+        await Assert.That(vm.StdDevValue).IsEqualTo(0.0);
+        await Assert.That(vm.HealthFlags).Contains("All Zero");
     }
 
     [Test]
@@ -564,7 +569,7 @@ public sealed class TensorInspectorViewModelTests
             await Assert.That(vm.PreviewValues[1].RawValue).IsEqualTo("-8");
         }
 
-        // 4. Large 100 KB packed Int4 slice -> read capped at 64 KB (65536 bytes = 131072 nibbles), preview capped at 64
+        // 4. Large 100 KB packed Int4 slice -> preview capped at 64 elements; streaming statistics analyze all 204,800 elements
         const int largeBytes = 100 * 1024;
         byte[] payload = new byte[largeBytes];
         Array.Fill(payload, (byte)0x87); // alternating [7, -8]
@@ -575,9 +580,10 @@ public sealed class TensorInspectorViewModelTests
             TensorInspectorViewModel vm = new();
             await vm.InspectAsync(new TensorEdge("int4_large", desc, TensorKind.Initializer, Data: slice), largeStream);
 
-            await Assert.That(largeStream.TotalBytesRead).IsEqualTo(65536);
-            await Assert.That(vm.SampledElementCount).IsEqualTo(131072);
             await Assert.That(vm.PreviewValues.Count).IsEqualTo(64);
+            await Assert.That(vm.IsPreviewTruncated).IsTrue();
+            await Assert.That(vm.SampledElementCount).IsEqualTo(largeBytes * 2);
+            await Assert.That(vm.IsExactStatistics).IsTrue();
             await Assert.That(vm.MinValue).IsEqualTo(-8.0);
             await Assert.That(vm.MaxValue).IsEqualTo(7.0);
             await Assert.That(vm.MeanValue).IsEqualTo(-0.5);
@@ -591,7 +597,7 @@ public sealed class TensorInspectorViewModelTests
     }
 
     [Test]
-    public async Task InspectAsync_GgmlQuantizedBlock_RendersRawHexAndBlockQuantizationMetadata()
+    public async Task InspectAsync_GgmlQuantizedBlockAndEthosU_ReportExplicitEncodedStatusWithoutByteValues()
     {
         byte[] blockBytes = [0x12, 0x34, 0xAB, 0xCD, 0x00, 0xFF, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90, 0xA0, 0xB0, 0xC0];
         using MemoryStream stream = new(blockBytes);
@@ -608,13 +614,80 @@ public sealed class TensorInspectorViewModelTests
 
         await Assert.That(vm.ErrorMessage).IsNull();
         await Assert.That(vm.HasData).IsTrue();
+        await Assert.That(vm.IsEncodedPayload).IsTrue();
+        await Assert.That(vm.StatusNotice).Contains("Q4_0");
         await Assert.That(vm.HasDequantization).IsFalse();
         await Assert.That(vm.DataTypeText).IsEqualTo("Q4_0 (UInt8)");
         await Assert.That(vm.QuantizationDescription).IsEqualTo("Q4_0 (Block Size: 32, 4-bit)");
         await Assert.That(vm.EncodingText).IsEqualTo(nameof(TensorDataEncoding.GgmlQuantizedBlock));
-        await Assert.That(vm.SampledElementCount).IsEqualTo(blockBytes.Length);
-        await Assert.That(vm.PreviewValues[0].RawValue).IsEqualTo("0x12");
-        await Assert.That(vm.PreviewValues[2].RawValue).IsEqualTo("0xAB");
+        await Assert.That(vm.SampledElementCount).IsEqualTo(0);
+        await Assert.That(vm.PreviewValues.Count).IsEqualTo(0);
+
+        TensorDataSlice ethosSlice = new(0, 8, DataType.UInt8, TensorDataEncoding.EthosUCompressedWeights);
+        TensorEdge ethosTensor = new("ethosu_weights", new TensorDescriptor(DataType.UInt8, new TensorShape([new TensorDimension.Fixed(8)])), TensorKind.Initializer, ethosSlice);
+        await vm.InspectAsync(ethosTensor, stream);
+
+        await Assert.That(vm.ErrorMessage).IsNull();
+        await Assert.That(vm.IsEncodedPayload).IsTrue();
+        await Assert.That(vm.StatusNotice).Contains("Ethos-U");
+        await Assert.That(vm.PreviewValues.Count).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task InspectAsync_PerChannelAffineQuantization_DequantizesEachChannelIndependently()
+    {
+        // Shape [2, 2], axis 0: row 0 scale=0.5 zp=0, row 1 scale=2.0 zp=1
+        byte[] payload = [4, 6, 3, 5];
+        using MemoryStream stream = new(payload);
+
+        AffineQuantization affine = new([0.5f, 2.0f], [0, 1], QuantizedDimension: 0);
+        TensorEdge tensor = new(
+            "per_ch",
+            new TensorDescriptor(DataType.UInt8, new TensorShape([new TensorDimension.Fixed(2), new TensorDimension.Fixed(2)]), affine),
+            TensorKind.Initializer,
+            new TensorDataSlice(0, payload.Length, DataType.UInt8));
+
+        TensorInspectorViewModel vm = new();
+        await vm.InspectAsync(tensor, stream);
+
+        await Assert.That(vm.HasDequantization).IsTrue();
+        await Assert.That(vm.QuantizationDescription).Contains("Per-channel");
+        await Assert.That(vm.PreviewValues[0].DequantizedValue).IsEqualTo("2");
+        await Assert.That(vm.PreviewValues[1].DequantizedValue).IsEqualTo("3");
+        await Assert.That(vm.PreviewValues[2].DequantizedValue).IsEqualTo("4");
+        await Assert.That(vm.PreviewValues[3].DequantizedValue).IsEqualTo("8");
+    }
+
+    [Test]
+    public async Task InspectAsync_ExternalTensorReference_WithResolver_DecodesPreviewAndStats()
+    {
+        byte[] shard = new byte[8];
+        BinaryPrimitives.WriteSingleLittleEndian(shard.AsSpan(0, 4), 1.5f);
+        BinaryPrimitives.WriteSingleLittleEndian(shard.AsSpan(4, 4), -2.5f);
+
+        ExternalTensorDataReference ext = new("model.weights.bin", Offset: 0, Length: 8, DataType.Float32);
+        TensorEdge tensor = new(
+            "ext_w",
+            new TensorDescriptor(DataType.Float32, new TensorShape([new TensorDimension.Fixed(2)])),
+            TensorKind.Initializer,
+            ext);
+
+        TensorValueReadOptions options = new()
+        {
+            ExternalStreamResolver = (_, _) => ValueTask.FromResult<Stream?>(new MemoryStream(shard, writable: false)),
+        };
+
+        TensorInspectorViewModel vm = new();
+        await vm.InspectAsync(tensor, stream: null, readOptions: options);
+
+        await Assert.That(vm.ErrorMessage).IsNull();
+        await Assert.That(vm.IsExternal).IsTrue();
+        await Assert.That(vm.PreviewValues.Count).IsEqualTo(2);
+        await Assert.That(vm.PreviewValues[0].RawValue).IsEqualTo("1.5");
+        await Assert.That(vm.PreviewValues[1].RawValue).IsEqualTo("-2.5");
+        await Assert.That(vm.HasStatistics).IsTrue();
+        await Assert.That(vm.MinValue).IsEqualTo(-2.5);
+        await Assert.That(vm.MaxValue).IsEqualTo(1.5);
     }
 }
 

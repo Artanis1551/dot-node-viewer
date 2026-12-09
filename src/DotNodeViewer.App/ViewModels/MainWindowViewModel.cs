@@ -973,7 +973,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Stream? stream = OpenModelStream();
         try
         {
-            await inspector.InspectAsync(tensor, stream).ConfigureAwait(true);
+            await inspector.InspectAsync(tensor, stream, CreateTensorReadOptions()).ConfigureAwait(true);
         }
         finally
         {
@@ -982,6 +982,47 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 await stream.DisposeAsync().ConfigureAwait(true);
             }
         }
+    }
+
+    private TensorValueReadOptions CreateTensorReadOptions()
+    {
+        if (string.IsNullOrWhiteSpace(ModelPath))
+        {
+            return TensorValueReadOptions.Default;
+        }
+
+        string? baseDir = Path.GetDirectoryName(Path.GetFullPath(ModelPath));
+        if (string.IsNullOrWhiteSpace(baseDir))
+        {
+            return TensorValueReadOptions.Default;
+        }
+
+        string fullBase = baseDir.EndsWith(Path.DirectorySeparatorChar)
+            ? baseDir
+            : baseDir + Path.DirectorySeparatorChar;
+
+        return new TensorValueReadOptions
+        {
+            ExternalStreamResolver = (relativePath, _) =>
+            {
+                if (string.IsNullOrWhiteSpace(relativePath) || Path.IsPathRooted(relativePath))
+                {
+                    return ValueTask.FromResult<Stream?>(null);
+                }
+
+                string normalized = relativePath
+                    .Replace('\\', Path.DirectorySeparatorChar)
+                    .Replace('/', Path.DirectorySeparatorChar);
+                string candidate = Path.GetFullPath(Path.Combine(baseDir, normalized));
+                if (!candidate.StartsWith(fullBase, StringComparison.OrdinalIgnoreCase) || !File.Exists(candidate))
+                {
+                    return ValueTask.FromResult<Stream?>(null);
+                }
+
+                Stream shard = new FileStream(candidate, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, useAsync: true);
+                return ValueTask.FromResult<Stream?>(shard);
+            }
+        };
     }
 
     /// <summary>

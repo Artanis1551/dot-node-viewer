@@ -102,7 +102,7 @@
                   CornerRadius="{DynamicResource RadiusSmall}"
                   Padding="10,8">
             <StackPanel Spacing="6">
-              <TextBlock Text="Sample Statistics (Preview Window)"
+              <TextBlock Text="{Binding StatisticsHeaderText}"
                          FontSize="10.5"
                          FontWeight="SemiBold"
                          Foreground="{DynamicResource ShellTextPrimaryBrush}" />
@@ -132,15 +132,22 @@
                              Foreground="{DynamicResource ShellTextPrimaryBrush}" />
                 </StackPanel>
               </Grid>
-              <Grid ColumnDefinitions="*,*">
+              <Grid ColumnDefinitions="*,*,*">
                 <StackPanel Grid.Column="0">
+                  <TextBlock Text="StdDev" FontSize="9" Foreground="{DynamicResource ShellTextSecondaryBrush}" />
+                  <TextBlock Text="{Binding StdDevValue, StringFormat='{}{0:G4}'}"
+                             FontFamily="{DynamicResource CodeFontFamily}"
+                             FontSize="11"
+                             Foreground="{DynamicResource ShellTextPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1">
                   <TextBlock Text="Zero %" FontSize="9" Foreground="{DynamicResource ShellTextSecondaryBrush}" />
                   <TextBlock Text="{Binding ZeroPercentage, StringFormat='{}{0:F1}%'}"
                              FontFamily="{DynamicResource CodeFontFamily}"
                              FontSize="11"
                              Foreground="{DynamicResource ShellTextPrimaryBrush}" />
                 </StackPanel>
-                <StackPanel Grid.Column="1">
+                <StackPanel Grid.Column="2">
                   <TextBlock Text="NaN / Inf" FontSize="9" Foreground="{DynamicResource ShellTextSecondaryBrush}" />
                   <TextBlock Text="{Binding NaNInfStatusText}"
                              FontFamily="{DynamicResource CodeFontFamily}"
@@ -148,7 +155,42 @@
                              Foreground="{DynamicResource ShellSuccessBrush}" />
                 </StackPanel>
               </Grid>
+              <ItemsControl ItemsSource="{Binding HealthFlags}" IsVisible="{Binding HasHealthFlags}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <Border Background="{DynamicResource ShellSurfaceElevatedBrush}"
+                            BorderBrush="{DynamicResource ShellBorderMutedBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource RadiusPill}"
+                            Padding="6,1"
+                            Margin="0,2,4,0">
+                      <TextBlock Text="{Binding}"
+                                 FontSize="9"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource ShellAccentPrimaryBrush}" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
+          </Border>
+
+          <!-- Encoded / Unsupported Payload Notice -->
+          <Border IsVisible="{Binding IsEncodedPayload}"
+                  Background="{DynamicResource ShellSurfaceBaseBrush}"
+                  BorderBrush="{DynamicResource ShellBorderMutedBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusSmall}"
+                  Padding="8,6">
+            <TextBlock Text="{Binding StatusNotice}"
+                       FontSize="10"
+                       Foreground="{DynamicResource ShellTextSecondaryBrush}"
+                       TextWrapping="Wrap" />
           </Border>
 
           <!-- Dequantization Note -->
@@ -179,7 +221,7 @@
 
           <!-- Values Preview Table -->
           <StackPanel Spacing="4" IsVisible="{Binding PreviewValues.Count}">
-            <TextBlock Text="Preview Values (First 64 Elements)"
+            <TextBlock Text="{Binding PreviewHeaderText}"
                        FontSize="10.5"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource ShellTextPrimaryBrush}" />

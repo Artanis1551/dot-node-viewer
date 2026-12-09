@@ -1,8 +1,7 @@
 using System.Collections.ObjectModel;
-using System.Buffers.Binary;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
+using DotNodeViewer.Analysis.Weights;
 using DotNodeViewer.Core.Abstractions;
 using DotNodeViewer.Core.Ir;
 
@@ -48,13 +47,13 @@ public sealed class TensorValuePreviewItem
 }
 
 /// <summary>
-/// ViewModel managing on-demand zero-allocation tensor weight inspection, partial slicing via <see cref="TensorDataLoader"/>,
-/// multi-format decoding, statistical aggregation, and dequantization preview.
+/// ViewModel managing on-demand tensor weight inspection via <see cref="TensorValueReader"/> (bounded element previews
+/// with per-channel affine dequantization) and <see cref="WeightStatisticsAnalyzer"/> (streaming full-tensor statistics).
 /// </summary>
 public sealed partial class TensorInspectorViewModel : ObservableObject
 {
     private const int MaxPreviewElements = 64;
-    private const int MaxPreviewBytes = 64 * 1024; // 64 KB capped preview window
+    private const int DefaultStatisticsSampleBudget = 1_000_000;
 
     [ObservableProperty]
     private string _tensorName = string.Empty;
@@ -102,7 +101,31 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
     private string? _errorMessage;
 
     [ObservableProperty]
+    private bool _isEncodedPayload;
+
+    [ObservableProperty]
+    private string? _statusNotice;
+
+    [ObservableProperty]
     private int _sampledElementCount;
+
+    [ObservableProperty]
+    private long? _totalElementCount;
+
+    [ObservableProperty]
+    private long _totalAnalyzedElementCount;
+
+    [ObservableProperty]
+    private bool _isExactStatistics;
+
+    [ObservableProperty]
+    private bool _isPreviewTruncated;
+
+    [ObservableProperty]
+    private string _previewHeaderText = "Preview Values";
+
+    [ObservableProperty]
+    private string _statisticsHeaderText = "Weight Statistics";
 
     [ObservableProperty]
     private double? _minValue;
@@ -114,7 +137,16 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
     private double? _meanValue;
 
     [ObservableProperty]
+    private double? _stdDevValue;
+
+    [ObservableProperty]
+    private double? _absMaxValue;
+
+    [ObservableProperty]
     private double? _zeroPercentage;
+
+    [ObservableProperty]
+    private int? _effectiveBitWidth;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NaNInfStatusText))]
@@ -125,14 +157,14 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
     private bool _hasInfinity;
 
     /// <summary>
-    /// Gets a human-readable summary of whether NaN or Infinity values were detected in the preview window.
+    /// Gets a human-readable summary of whether NaN or Infinity values were detected.
     /// </summary>
     public string NaNInfStatusText => (HasNaN, HasInfinity) switch
     {
         (true, true) => "NaN + Inf",
         (true, false) => "NaN",
         (false, true) => "Inf",
-        _ => "None"
+        _ => "None",
     };
 
     [ObservableProperty]
@@ -152,47 +184,37 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Gets the collection of preview elements decoded from the tensor slice.
+    /// Gets the collection of preview elements decoded from the tensor payload.
     /// </summary>
     public ObservableCollection<TensorValuePreviewItem> PreviewValues { get; } = new();
 
     /// <summary>
-    /// Loads and decodes tensor slice data on-demand from the supplied model <see cref="Stream"/>.
+    /// Gets the health indicator badges emitted by <see cref="WeightStatisticsAnalyzer"/> for the inspected tensor.
+    /// </summary>
+    public ObservableCollection<string> HealthFlags { get; } = new();
+
+    /// <summary>
+    /// Gets a value indicating whether at least one health flag was raised.
+    /// </summary>
+    public bool HasHealthFlags => HealthFlags.Count > 0;
+
+    /// <summary>
+    /// Loads and decodes tensor preview values and streaming weight statistics on demand.
     /// </summary>
     /// <param name="tensor">The target <see cref="TensorEdge"/> to inspect.</param>
-    /// <param name="stream">The readable and seekable stream containing the model binary payload.</param>
+    /// <param name="stream">The readable and seekable stream containing the model binary payload, or <see langword="null"/> when inspecting external shards.</param>
+    /// <param name="readOptions">Optional read configuration including an external shard stream resolver.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>A task representing the asynchronous inspection operation.</returns>
-    public async Task InspectAsync(TensorEdge tensor, Stream? stream, CancellationToken cancellationToken = default)
+    public async Task InspectAsync(
+        TensorEdge tensor,
+        Stream? stream,
+        TensorValueReadOptions? readOptions = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(tensor);
 
-        TensorName = tensor.Name;
-        DataTypeText = IrFormatting.FormatDataType(tensor.Descriptor.DataType);
-        ShapeText = IrFormatting.FormatShape(tensor.Descriptor.Shape);
-        PreviewValues.Clear();
-        ErrorMessage = null;
-        SampledElementCount = 0;
-        HasStatistics = false;
-        HasDequantization = false;
-        QuantizationDescription = null;
-        MinValue = null;
-        MaxValue = null;
-        MeanValue = null;
-        ZeroPercentage = null;
-        HasNaN = false;
-        HasInfinity = false;
-
-        if (tensor.Descriptor.Quantization is AffineQuantization affine)
-        {
-            HasDequantization = true;
-            QuantizationDescription = IrFormatting.FormatQuantization(affine);
-        }
-        else if (tensor.Descriptor.Quantization is BlockQuantization block)
-        {
-            DataTypeText = $"{block.Scheme} ({IrFormatting.FormatDataType(tensor.Descriptor.DataType)})";
-            QuantizationDescription = IrFormatting.FormatQuantization(block);
-        }
+        ResetState(tensor);
 
         if (tensor.Data is null)
         {
@@ -207,8 +229,115 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
         }
 
         HasData = true;
+        PopulateSourceMetadata(tensor.Data);
 
-        if (tensor.Data is ExternalTensorDataReference ext)
+        IsLoading = true;
+        try
+        {
+            TensorValues preview = await TensorValueReader.ReadAsync(
+                stream,
+                tensor,
+                MaxPreviewElements,
+                readOptions,
+                cancellationToken).ConfigureAwait(true);
+
+            switch (preview.Status)
+            {
+                case TensorValueReadStatus.NoData:
+                    return;
+
+                case TensorValueReadStatus.ExternalDataUnresolved:
+                    IsExternal = true;
+                    return;
+
+                case TensorValueReadStatus.CompressedWeights:
+                case TensorValueReadStatus.BlockQuantized:
+                case TensorValueReadStatus.UnsupportedEncoding:
+                case TensorValueReadStatus.UnsupportedDataType:
+                    IsEncodedPayload = true;
+                    StatusNotice = preview.DiagnosticMessage;
+                    return;
+
+                case TensorValueReadStatus.NonSeekableStream:
+                    ErrorMessage = stream is null && tensor.Data is TensorDataSlice
+                        ? "Model stream is not available to read weights."
+                        : preview.DiagnosticMessage;
+                    return;
+
+                case TensorValueReadStatus.ReadError:
+                    ErrorMessage = $"Failed to read tensor slice: {preview.DiagnosticMessage}";
+                    return;
+
+                case TensorValueReadStatus.Success:
+                    PopulatePreview(tensor, preview);
+                    await PopulateStatisticsAsync(tensor, stream, readOptions, cancellationToken).ConfigureAwait(true);
+                    return;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to read tensor slice: {ex.Message}";
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void ResetState(TensorEdge tensor)
+    {
+        TensorName = tensor.Name;
+        DataTypeText = IrFormatting.FormatDataType(tensor.Descriptor.DataType);
+        ShapeText = IrFormatting.FormatShape(tensor.Descriptor.Shape);
+        PreviewValues.Clear();
+        HealthFlags.Clear();
+        OnPropertyChanged(nameof(HasHealthFlags));
+
+        ErrorMessage = null;
+        IsEncodedPayload = false;
+        StatusNotice = null;
+        SampledElementCount = 0;
+        TotalElementCount = null;
+        TotalAnalyzedElementCount = 0;
+        IsExactStatistics = false;
+        IsPreviewTruncated = false;
+        PreviewHeaderText = "Preview Values";
+        StatisticsHeaderText = "Weight Statistics";
+        HasStatistics = false;
+        HasDequantization = false;
+        QuantizationDescription = null;
+        ExternalPath = null;
+        ExternalOffset = null;
+        ExternalLength = null;
+        MinValue = null;
+        MaxValue = null;
+        MeanValue = null;
+        StdDevValue = null;
+        AbsMaxValue = null;
+        ZeroPercentage = null;
+        EffectiveBitWidth = null;
+        HasNaN = false;
+        HasInfinity = false;
+
+        if (tensor.Descriptor.Quantization is AffineQuantization affine)
+        {
+            HasDequantization = true;
+            QuantizationDescription = IrFormatting.FormatQuantization(affine);
+        }
+        else if (tensor.Descriptor.Quantization is BlockQuantization block)
+        {
+            DataTypeText = $"{block.Scheme} ({IrFormatting.FormatDataType(tensor.Descriptor.DataType)})";
+            QuantizationDescription = IrFormatting.FormatQuantization(block);
+        }
+    }
+
+    private void PopulateSourceMetadata(TensorDataSource data)
+    {
+        if (data is ExternalTensorDataReference ext)
         {
             IsExternal = true;
             ExternalPath = ext.RelativePath;
@@ -223,558 +352,131 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
         }
 
         IsExternal = false;
-        if (tensor.Data is not TensorDataSlice slice)
+        if (data is TensorDataSlice slice)
+        {
+            ByteLength = slice.ByteLength;
+            ByteLengthFormatted = $"{slice.ByteLength:N0} bytes";
+            StreamOffset = slice.StreamOffset;
+            StreamOffsetHex = string.Create(CultureInfo.InvariantCulture, $"0x{slice.StreamOffset:X8}");
+            EncodingText = slice.Encoding.ToString();
+        }
+    }
+
+    private void PopulatePreview(TensorEdge tensor, TensorValues preview)
+    {
+        TotalElementCount = preview.TotalElementCount;
+        IsPreviewTruncated = preview.IsTruncated;
+        PreviewHeaderText = preview.IsTruncated && preview.TotalElementCount is long total
+            ? string.Create(CultureInfo.InvariantCulture, $"Preview Values (First {preview.Values.Count:N0} of {total:N0})")
+            : string.Create(CultureInfo.InvariantCulture, $"Preview Values ({preview.Values.Count:N0} Elements)");
+
+        for (int i = 0; i < preview.Values.Count; i++)
+        {
+            string rawText = FormatElementValue(preview.DataType, preview.Values[i]);
+            string? dequantText = preview.DequantizedValues is not null && i < preview.DequantizedValues.Count
+                ? preview.DequantizedValues[i].ToString("G6", CultureInfo.InvariantCulture)
+                : null;
+
+            PreviewValues.Add(new TensorValuePreviewItem(i, rawText, dequantText));
+        }
+
+        if (preview.Values.Count > 0 && tensor.Descriptor.Quantization is AffineQuantization)
+        {
+            HasDequantization = true;
+        }
+    }
+
+    private async Task PopulateStatisticsAsync(
+        TensorEdge tensor,
+        Stream? modelStream,
+        TensorValueReadOptions? readOptions,
+        CancellationToken cancellationToken)
+    {
+        WeightStatisticsOptions options = new()
+        {
+            Detail = StatisticsDetail.Summary,
+            SampleBudgetElements = DefaultStatisticsSampleBudget,
+            MaxDegreeOfParallelism = 1,
+        };
+
+        TensorStatistics? stats = null;
+        if (tensor.Data is TensorDataSlice slice && slice.ByteLength > 0 && modelStream is not null)
+        {
+            stats = await WeightStatisticsAnalyzer.AnalyzeTensorAsync(
+                tensor,
+                modelStream,
+                options,
+                cancellationToken: cancellationToken).ConfigureAwait(true);
+        }
+        else if (tensor.Data is ExternalTensorDataReference ext && readOptions?.ExternalStreamResolver is not null)
+        {
+            Stream? externalStream = await readOptions.ExternalStreamResolver(ext.RelativePath, cancellationToken).ConfigureAwait(true);
+            if (externalStream is not null)
+            {
+                await using (externalStream.ConfigureAwait(true))
+                {
+                    long byteLength = ext.Length ?? Math.Max(0, externalStream.Length - ext.Offset);
+                    TensorDataSlice externalSlice = new(ext.Offset, byteLength, ext.DataType, TensorDataEncoding.Raw);
+                    TensorEdge sliceEdge = tensor with { Data = externalSlice };
+                    stats = await WeightStatisticsAnalyzer.AnalyzeTensorAsync(
+                        sliceEdge,
+                        externalStream,
+                        options,
+                        cancellationToken: cancellationToken).ConfigureAwait(true);
+                }
+            }
+        }
+
+        if (stats is null || !stats.IsComputed || stats.SampledCount == 0)
         {
             return;
         }
 
-        ByteLength = slice.ByteLength;
-        ByteLengthFormatted = $"{slice.ByteLength:N0} bytes";
-        StreamOffset = slice.StreamOffset;
-        StreamOffsetHex = string.Create(CultureInfo.InvariantCulture, $"0x{slice.StreamOffset:X8}");
-        EncodingText = slice.Encoding.ToString();
-
-        if (stream is null)
-        {
-            ErrorMessage = "Model stream is not available to read weights.";
-            return;
-        }
-
-        if (slice.ByteLength == 0)
-        {
-            return;
-        }
-
-        IsLoading = true;
-        try
-        {
-            int readLength = (int)Math.Min(slice.ByteLength, MaxPreviewBytes);
-            byte[] buffer = new byte[readLength];
-
-            int bytesRead = await TensorDataLoader.ReadSliceAsync(
-                stream,
-                new TensorDataSlice(slice.StreamOffset, readLength, slice.DataType, slice.Encoding),
-                buffer.AsMemory(0, readLength),
-                cancellationToken).ConfigureAwait(true);
-
-            DecodeAndComputeStatistics(tensor, slice, buffer.AsSpan(0, bytesRead));
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = $"Failed to read tensor slice: {ex.Message}";
-        }
-        finally
-        {
-            IsLoading = false;
-        }
-    }
-
-    private void DecodeAndComputeStatistics(TensorEdge tensor, TensorDataSlice slice, ReadOnlySpan<byte> bytes)
-    {
-        List<double> rawValues = new();
-        List<string> formattedRaws = new();
-
-        AffineQuantization? affine = tensor.Descriptor.Quantization as AffineQuantization;
-        double affineScale = affine is not null && affine.Scale.Count > 0 ? affine.Scale[0] : 1.0;
-        long affineZp = affine is not null && affine.ZeroPoint.Count > 0 ? affine.ZeroPoint[0] : 0;
-
-        long? expectedElementCount = TryGetKnownElementCount(tensor.Descriptor.Shape);
-
-        if (slice.Encoding is TensorDataEncoding.EthosUCompressedWeights or TensorDataEncoding.GgmlQuantizedBlock)
-        {
-            for (int i = 0; i < bytes.Length; i++)
-            {
-                byte b = bytes[i];
-                rawValues.Add(b);
-                if (formattedRaws.Count < MaxPreviewElements)
-                {
-                    formattedRaws.Add($"0x{b:X2}");
-                }
-            }
-        }
-        else if (slice.Encoding == TensorDataEncoding.VarintPacked)
-        {
-            DecodeVarints(bytes, slice.DataType, expectedElementCount, rawValues, formattedRaws);
-        }
-        else
-        {
-            DecodeRawBytes(bytes, slice.DataType, expectedElementCount, rawValues, formattedRaws);
-        }
-
-        SampledElementCount = rawValues.Count;
-
-        if (rawValues.Count > 0)
-        {
-            ComputeStatistics(rawValues);
-        }
-
-        int previewCount = Math.Min(rawValues.Count, MaxPreviewElements);
-        for (int i = 0; i < previewCount; i++)
-        {
-            double val = rawValues[i];
-            string rawStr = formattedRaws[i];
-            string? dequantStr = null;
-
-            if (affine is not null)
-            {
-                double dequant = (val - affineZp) * affineScale;
-                dequantStr = dequant.ToString("G6", CultureInfo.InvariantCulture);
-            }
-
-            PreviewValues.Add(new TensorValuePreviewItem(i, rawStr, dequantStr));
-        }
-    }
-
-    private static void DecodeRawBytes(
-        ReadOnlySpan<byte> bytes,
-        DataType dataType,
-        long? expectedElementCount,
-        List<double> numericValues,
-        List<string> formattedRaws)
-    {
-        switch (dataType)
-        {
-            case DataType.Float32:
-                for (int i = 0; i + 4 <= bytes.Length; i += 4)
-                {
-                    float f = BinaryPrimitives.ReadSingleLittleEndian(bytes[i..]);
-                    numericValues.Add(f);
-                    formattedRaws.Add(f.ToString("G7", CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.Float64:
-                for (int i = 0; i + 8 <= bytes.Length; i += 8)
-                {
-                    double d = BinaryPrimitives.ReadDoubleLittleEndian(bytes[i..]);
-                    numericValues.Add(d);
-                    formattedRaws.Add(d.ToString("G9", CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.Float16:
-                for (int i = 0; i + 2 <= bytes.Length; i += 2)
-                {
-                    Half h = BinaryPrimitives.ReadHalfLittleEndian(bytes[i..]);
-                    float f = (float)h;
-                    numericValues.Add(f);
-                    formattedRaws.Add(f.ToString("G5", CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.BFloat16:
-                for (int i = 0; i + 2 <= bytes.Length; i += 2)
-                {
-                    ushort raw = BinaryPrimitives.ReadUInt16LittleEndian(bytes[i..]);
-                    float f = BitConverter.UInt32BitsToSingle((uint)raw << 16);
-                    numericValues.Add(f);
-                    formattedRaws.Add(f.ToString("G5", CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.Float8E4M3:
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    float f = DecodeFloat8E4M3(bytes[i]);
-                    numericValues.Add(f);
-                    if (formattedRaws.Count < MaxPreviewElements)
-                    {
-                        formattedRaws.Add(f.ToString("G5", CultureInfo.InvariantCulture));
-                    }
-                }
-                break;
-
-            case DataType.Float8E5M2:
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    float f = DecodeFloat8E5M2(bytes[i]);
-                    numericValues.Add(f);
-                    if (formattedRaws.Count < MaxPreviewElements)
-                    {
-                        formattedRaws.Add(f.ToString("G5", CultureInfo.InvariantCulture));
-                    }
-                }
-                break;
-
-            case DataType.Int4:
-            {
-                int elementCount = ResolvePacked4BitElementCount(bytes.Length, expectedElementCount);
-                for (int i = 0; i < elementCount; i++)
-                {
-                    byte packed = bytes[i >> 1];
-                    int nibble = (i & 1) == 0 ? (packed & 0x0F) : ((packed >> 4) & 0x0F);
-                    int signed = (nibble & 0x08) != 0 ? nibble - 16 : nibble;
-                    numericValues.Add(signed);
-                    if (formattedRaws.Count < MaxPreviewElements)
-                    {
-                        formattedRaws.Add(signed.ToString(CultureInfo.InvariantCulture));
-                    }
-                }
-                break;
-            }
-
-            case DataType.UInt4:
-            {
-                int elementCount = ResolvePacked4BitElementCount(bytes.Length, expectedElementCount);
-                for (int i = 0; i < elementCount; i++)
-                {
-                    byte packed = bytes[i >> 1];
-                    int unsigned = (i & 1) == 0 ? (packed & 0x0F) : ((packed >> 4) & 0x0F);
-                    numericValues.Add(unsigned);
-                    if (formattedRaws.Count < MaxPreviewElements)
-                    {
-                        formattedRaws.Add(unsigned.ToString(CultureInfo.InvariantCulture));
-                    }
-                }
-                break;
-            }
-
-            case DataType.Int8:
-            case DataType.QuantizedInt8:
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    sbyte b = (sbyte)bytes[i];
-                    numericValues.Add(b);
-                    formattedRaws.Add(b.ToString(CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.UInt8:
-            case DataType.QuantizedUInt8:
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    byte b = bytes[i];
-                    numericValues.Add(b);
-                    formattedRaws.Add(b.ToString(CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.Int16:
-            case DataType.QuantizedInt16:
-                for (int i = 0; i + 2 <= bytes.Length; i += 2)
-                {
-                    short s = BinaryPrimitives.ReadInt16LittleEndian(bytes[i..]);
-                    numericValues.Add(s);
-                    formattedRaws.Add(s.ToString(CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.UInt16:
-                for (int i = 0; i + 2 <= bytes.Length; i += 2)
-                {
-                    ushort u = BinaryPrimitives.ReadUInt16LittleEndian(bytes[i..]);
-                    numericValues.Add(u);
-                    formattedRaws.Add(u.ToString(CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.Int32:
-            case DataType.QuantizedInt32:
-                for (int i = 0; i + 4 <= bytes.Length; i += 4)
-                {
-                    int v = BinaryPrimitives.ReadInt32LittleEndian(bytes[i..]);
-                    numericValues.Add(v);
-                    formattedRaws.Add(v.ToString(CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.UInt32:
-                for (int i = 0; i + 4 <= bytes.Length; i += 4)
-                {
-                    uint u = BinaryPrimitives.ReadUInt32LittleEndian(bytes[i..]);
-                    numericValues.Add(u);
-                    formattedRaws.Add(u.ToString(CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.Int64:
-                for (int i = 0; i + 8 <= bytes.Length; i += 8)
-                {
-                    long l = BinaryPrimitives.ReadInt64LittleEndian(bytes[i..]);
-                    numericValues.Add(l);
-                    formattedRaws.Add(l.ToString(CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.UInt64:
-                for (int i = 0; i + 8 <= bytes.Length; i += 8)
-                {
-                    ulong ul = BinaryPrimitives.ReadUInt64LittleEndian(bytes[i..]);
-                    numericValues.Add(ul);
-                    formattedRaws.Add(ul.ToString(CultureInfo.InvariantCulture));
-                }
-                break;
-
-            case DataType.Bool:
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    bool b = bytes[i] != 0;
-                    numericValues.Add(b ? 1.0 : 0.0);
-                    formattedRaws.Add(b ? "true" : "false");
-                }
-                break;
-
-            default:
-                for (int i = 0; i < bytes.Length; i++)
-                {
-                    byte b = bytes[i];
-                    numericValues.Add(b);
-                    formattedRaws.Add(string.Create(CultureInfo.InvariantCulture, $"0x{b:X2}"));
-                }
-                break;
-        }
-    }
-
-    private static void DecodeVarints(
-        ReadOnlySpan<byte> bytes,
-        DataType dataType,
-        long? expectedElementCount,
-        List<double> numericValues,
-        List<string> formattedRaws)
-    {
-        int offset = 0;
-        while (offset < bytes.Length)
-        {
-            ulong val = 0;
-            int shift = 0;
-            bool terminated = false;
-            while (offset < bytes.Length)
-            {
-                byte b = bytes[offset++];
-                val |= (ulong)(b & 0x7F) << shift;
-                if ((b & 0x80) == 0)
-                {
-                    terminated = true;
-                    break;
-                }
-                shift += 7;
-                if (shift >= 64)
-                {
-                    terminated = true;
-                    break;
-                }
-            }
-
-            if (!terminated)
-            {
-                // Ignore a truncated trailing varint at the preview window boundary.
-                break;
-            }
-
-            switch (dataType)
-            {
-                case DataType.Float8E4M3:
-                {
-                    float f = DecodeFloat8E4M3((byte)val);
-                    numericValues.Add(f);
-                    if (formattedRaws.Count < MaxPreviewElements)
-                    {
-                        formattedRaws.Add(f.ToString("G5", CultureInfo.InvariantCulture));
-                    }
-                    break;
-                }
-
-                case DataType.Float8E5M2:
-                {
-                    float f = DecodeFloat8E5M2((byte)val);
-                    numericValues.Add(f);
-                    if (formattedRaws.Count < MaxPreviewElements)
-                    {
-                        formattedRaws.Add(f.ToString("G5", CultureInfo.InvariantCulture));
-                    }
-                    break;
-                }
-
-                case DataType.Int4:
-                case DataType.UInt4:
-                {
-                    // ONNX int32_data stores INT4/UINT4 as one packed byte (two little-endian nibbles) per varint.
-                    byte packed = (byte)val;
-                    bool isSigned = dataType == DataType.Int4;
-                    for (int n = 0; n < 2; n++)
-                    {
-                        if (expectedElementCount is long knownCount && numericValues.Count >= knownCount)
-                        {
-                            return;
-                        }
-
-                        int nibble = n == 0 ? (packed & 0x0F) : ((packed >> 4) & 0x0F);
-                        int decoded = isSigned && (nibble & 0x08) != 0 ? nibble - 16 : nibble;
-                        numericValues.Add(decoded);
-                        if (formattedRaws.Count < MaxPreviewElements)
-                        {
-                            formattedRaws.Add(decoded.ToString(CultureInfo.InvariantCulture));
-                        }
-                    }
-                    break;
-                }
-
-                case DataType.Int32:
-                case DataType.Int64:
-                {
-                    long signed = (long)val;
-                    numericValues.Add(signed);
-                    if (formattedRaws.Count < MaxPreviewElements)
-                    {
-                        formattedRaws.Add(signed.ToString(CultureInfo.InvariantCulture));
-                    }
-                    break;
-                }
-
-                default:
-                {
-                    numericValues.Add(val);
-                    if (formattedRaws.Count < MaxPreviewElements)
-                    {
-                        formattedRaws.Add(val.ToString(CultureInfo.InvariantCulture));
-                    }
-                    break;
-                }
-            }
-        }
-    }
-
-    private static float DecodeFloat8E4M3(byte raw)
-    {
-        int sign = (raw >> 7) & 0x1;
-        int exponent = (raw >> 3) & 0xF;
-        int mantissa = raw & 0x7;
-
-        if (exponent == 0)
-        {
-            if (mantissa == 0)
-            {
-                return sign != 0 ? -0.0f : 0.0f;
-            }
-
-            // OCP FP8 E4M3FN subnormal: (-1)^s * 2^(-6) * (m / 8) = (-1)^s * m * 2^(-9)
-            float subnormal = mantissa * (1.0f / 512.0f);
-            return sign != 0 ? -subnormal : subnormal;
-        }
-
-        // OCP FP8 E4M3FN has no Infinity; only exponent=15, mantissa=7 (0x7F / 0xFF) is NaN.
-        if (exponent == 0xF && mantissa == 0x7)
-        {
-            return float.NaN;
-        }
-
-        uint f32Bits = ((uint)sign << 31)
-            | ((uint)(exponent - 7 + 127) << 23)
-            | ((uint)mantissa << 20);
-        return BitConverter.UInt32BitsToSingle(f32Bits);
-    }
-
-    private static float DecodeFloat8E5M2(byte raw) =>
-        // OCP FP8 E5M2 shares sign (1), exponent (5, bias 15), and special-value semantics with IEEE binary16.
-        (float)BitConverter.UInt16BitsToHalf((ushort)(raw << 8));
-
-    private static int ResolvePacked4BitElementCount(int byteLength, long? expectedElementCount)
-    {
-        int capacity = byteLength * 2;
-        if (expectedElementCount is long knownCount && knownCount >= 0 && knownCount < capacity)
-        {
-            return (int)knownCount;
-        }
-
-        return capacity;
-    }
-
-    private static long? TryGetKnownElementCount(TensorShape? shape)
-    {
-        if (shape is null)
-        {
-            return null;
-        }
-
-        if (shape.IsScalar)
-        {
-            return 1;
-        }
-
-        long total = 1;
-        for (int i = 0; i < shape.Dimensions.Count; i++)
-        {
-            if (shape.Dimensions[i] is not TensorDimension.Fixed fixedDim || fixedDim.Value < 0)
-            {
-                return null;
-            }
-
-            try
-            {
-                total = checked(total * fixedDim.Value);
-            }
-            catch (OverflowException)
-            {
-                return null;
-            }
-        }
-
-        return total;
-    }
-
-    private void ComputeStatistics(List<double> values)
-    {
-        double min = double.PositiveInfinity;
-        double max = double.NegativeInfinity;
-        double sum = 0.0;
-        int finiteCount = 0;
-        int zeroCount = 0;
-        bool hasNaN = false;
-        bool hasInf = false;
-
-        for (int i = 0; i < values.Count; i++)
-        {
-            double v = values[i];
-            if (double.IsNaN(v))
-            {
-                hasNaN = true;
-                continue;
-            }
-
-            if (double.IsInfinity(v))
-            {
-                hasInf = true;
-                continue;
-            }
-
-            finiteCount++;
-
-            if (v < min)
-            {
-                min = v;
-            }
-
-            if (v > max)
-            {
-                max = v;
-            }
-
-            sum += v;
-
-            if (Math.Abs(v) < 1e-12)
-            {
-                zeroCount++;
-            }
-        }
-
-        HasNaN = hasNaN;
-        HasInfinity = hasInf;
-
-        if (finiteCount == 0)
-        {
-            MinValue = null;
-            MaxValue = null;
-            MeanValue = null;
-        }
-        else
-        {
-            MinValue = min;
-            MaxValue = max;
-            MeanValue = sum / finiteCount;
-        }
-
-        ZeroPercentage = values.Count > 0 ? (zeroCount * 100.0) / values.Count : 0.0;
+        SampledElementCount = (int)Math.Min(int.MaxValue, stats.SampledCount);
+        TotalAnalyzedElementCount = stats.ElementCount;
+        IsExactStatistics = stats.IsExact;
+        StatisticsHeaderText = stats.IsExact
+            ? "Weight Statistics (Full Tensor)"
+            : string.Create(CultureInfo.InvariantCulture, $"Weight Statistics (Sampled {stats.SampledCount:N0} of {stats.ElementCount:N0})");
+
+        MinValue = stats.Min;
+        MaxValue = stats.Max;
+        MeanValue = stats.Mean;
+        StdDevValue = stats.StdDev;
+        AbsMaxValue = stats.AbsMax;
+        ZeroPercentage = stats.Sparsity * 100.0;
+        EffectiveBitWidth = stats.EffectiveBitWidth;
+        HasNaN = stats.NaNCount > 0;
+        HasInfinity = (stats.PositiveInfinityCount + stats.NegativeInfinityCount) > 0;
         HasStatistics = true;
-    }
-}
 
+        foreach (WeightHealthIndicator flag in stats.Flags)
+        {
+            HealthFlags.Add(FormatHealthFlag(flag));
+        }
+
+        OnPropertyChanged(nameof(HasHealthFlags));
+    }
+
+    private static string FormatElementValue(DataType dataType, double value) => dataType switch
+    {
+        DataType.Bool => value != 0.0 ? "true" : "false",
+        DataType.Float32 => ((float)value).ToString("G7", CultureInfo.InvariantCulture),
+        DataType.Float64 => value.ToString("G9", CultureInfo.InvariantCulture),
+        DataType.Float16 or DataType.BFloat16 or DataType.Float8E4M3 or DataType.Float8E5M2 =>
+            value.ToString("G5", CultureInfo.InvariantCulture),
+        _ => value.ToString(CultureInfo.InvariantCulture),
+    };
+
+    private static string FormatHealthFlag(WeightHealthIndicator flag) => flag switch
+    {
+        WeightHealthIndicator.AllZero => "All Zero",
+        WeightHealthIndicator.HasNaN => "Has NaN",
+        WeightHealthIndicator.HasInfinity => "Has Infinity",
+        WeightHealthIndicator.HighSparsity => "High Sparsity",
+        WeightHealthIndicator.HeavyTailed => "Heavy Tailed",
+        WeightHealthIndicator.ConstantValue => "Constant",
+        WeightHealthIndicator.QuantizedLooking => "Quantized-Looking",
+        _ => flag.ToString(),
+    };
+}
