@@ -1241,15 +1241,33 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 NpuDisassemblyText = string.Join(Environment.NewLine, cmdList.Values);
             }
 
-            // Attributes
+            // Attributes & child-subgraph references (via GraphIndex.GetChildSubgraphs)
+            IReadOnlyList<ChildSubgraphReference> childSubgraphs = GraphIndex.GetChildSubgraphs(gn);
             for (int i = 0; i < gn.Attributes.Count; i++)
             {
                 NodeAttribute attr = gn.Attributes[i];
                 string typeName = IrFormatting.GetAttributeTypeName(attr.Value);
                 string valText = IrFormatting.FormatAttributeValue(attr.Value);
 
-                Subgraph? nestedGraph = attr.Value is AttributeValue.Graph g ? g.Value : null;
-                IReadOnlyList<Subgraph>? nestedGraphList = attr.Value is AttributeValue.GraphList gl ? gl.Values : null;
+                Subgraph? nestedGraph = null;
+                List<Subgraph>? nestedGraphList = null;
+                for (int c = 0; c < childSubgraphs.Count; c++)
+                {
+                    ChildSubgraphReference childRef = childSubgraphs[c];
+                    if (!string.Equals(childRef.AttributeName, attr.Name, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (childRef.IndexInList is null)
+                    {
+                        nestedGraph = childRef.Subgraph;
+                    }
+                    else
+                    {
+                        (nestedGraphList ??= []).Add(childRef.Subgraph);
+                    }
+                }
 
                 SelectedNodeAttributes.Add(new NodeAttributeItem(
                     attr.Name,

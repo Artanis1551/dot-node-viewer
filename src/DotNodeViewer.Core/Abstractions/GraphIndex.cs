@@ -213,5 +213,211 @@ public sealed class GraphIndex
 
         return downstream;
     }
+
+    /// <summary>
+    /// Searches this indexed <see cref="Subgraph"/> for nodes, operators, categories, tensors, and boundary ports matching <paramref name="query"/>.
+    /// </summary>
+    /// <param name="query">The case-insensitive substring query.</param>
+    /// <param name="maxResults">The maximum number of matches to return.</param>
+    /// <returns>An ordered list of <see cref="SubgraphSearchMatch"/> entries.</returns>
+    public IReadOnlyList<SubgraphSearchMatch> Search(string query, int maxResults = 50) =>
+        Search(Subgraph, query, maxResults);
+
+    /// <summary>
+    /// Searches <paramref name="subgraph"/> without layout dependencies for nodes, operators, categories, tensors, and boundary ports matching <paramref name="query"/>.
+    /// </summary>
+    /// <param name="subgraph">The subgraph to search.</param>
+    /// <param name="query">The case-insensitive substring query.</param>
+    /// <param name="maxResults">The maximum number of matches to return.</param>
+    /// <returns>An ordered list of <see cref="SubgraphSearchMatch"/> entries.</returns>
+    public static IReadOnlyList<SubgraphSearchMatch> Search(Subgraph subgraph, string query, int maxResults = 50)
+    {
+        ArgumentNullException.ThrowIfNull(subgraph);
+
+        if (string.IsNullOrWhiteSpace(query) || maxResults <= 0)
+        {
+            return [];
+        }
+
+        string q = query.Trim();
+        List<SubgraphSearchMatch> matches = [];
+
+        for (int i = 0; i < subgraph.Nodes.Count && matches.Count < maxResults; i++)
+        {
+            GraphNode node = subgraph.Nodes[i];
+            if (TryMatchNode(node, q) is { } nodeMatch)
+            {
+                matches.Add(nodeMatch);
+            }
+        }
+
+        MatchBoundaryPorts(subgraph.Inputs, isGraphInput: true, q, maxResults, matches);
+        MatchBoundaryPorts(subgraph.Outputs, isGraphInput: false, q, maxResults, matches);
+
+        return matches;
+    }
+
+    /// <summary>
+    /// Enumerates all child subgraphs referenced by <see cref="AttributeValue.Graph"/> and <see cref="AttributeValue.GraphList"/> attributes on <paramref name="node"/>.
+    /// </summary>
+    /// <param name="node">The operator node to inspect.</param>
+    /// <returns>An ordered list of <see cref="ChildSubgraphReference"/> items.</returns>
+    public static IReadOnlyList<ChildSubgraphReference> GetChildSubgraphs(GraphNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+
+        List<ChildSubgraphReference>? children = null;
+        for (int i = 0; i < node.Attributes.Count; i++)
+        {
+            NodeAttribute attr = node.Attributes[i];
+            if (attr.Value is AttributeValue.Graph single)
+            {
+                (children ??= []).Add(new ChildSubgraphReference(attr.Name, single.Value));
+            }
+            else if (attr.Value is AttributeValue.GraphList list)
+            {
+                for (int idx = 0; idx < list.Values.Count; idx++)
+                {
+                    (children ??= []).Add(new ChildSubgraphReference(attr.Name, list.Values[idx], idx));
+                }
+            }
+        }
+
+        return children ?? [];
+    }
+
+    /// <summary>
+    /// Enumerates all child subgraphs referenced by any node in the indexed <see cref="Subgraph"/>.
+    /// </summary>
+    /// <returns>An ordered list of <see cref="ChildSubgraphReference"/> items across all nodes.</returns>
+    public IReadOnlyList<ChildSubgraphReference> GetAllChildSubgraphs()
+    {
+        List<ChildSubgraphReference> result = [];
+        for (int i = 0; i < Subgraph.Nodes.Count; i++)
+        {
+            IReadOnlyList<ChildSubgraphReference> nodeChildren = GetChildSubgraphs(Subgraph.Nodes[i]);
+            for (int c = 0; c < nodeChildren.Count; c++)
+            {
+                result.Add(nodeChildren[c]);
+            }
+        }
+
+        return result;
+    }
+
+    private static SubgraphSearchMatch? TryMatchNode(GraphNode node, string query)
+    {
+        if (!string.IsNullOrEmpty(node.Name) && string.Equals(node.Name, query, StringComparison.OrdinalIgnoreCase))
+        {
+            return new SubgraphSearchMatch(
+                SubgraphSearchMatchKind.NodeName,
+                Node: node,
+                MatchedText: node.Name);
+        }
+
+        if (!string.IsNullOrEmpty(node.Operator.Name) && string.Equals(node.Operator.Name, query, StringComparison.OrdinalIgnoreCase))
+        {
+            return new SubgraphSearchMatch(
+                SubgraphSearchMatchKind.OperatorType,
+                Node: node,
+                MatchedText: node.Operator.Name);
+        }
+
+        if (!string.IsNullOrEmpty(node.Name) && node.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+        {
+            return new SubgraphSearchMatch(
+                SubgraphSearchMatchKind.NodeName,
+                Node: node,
+                MatchedText: node.Name);
+        }
+
+        if (!string.IsNullOrEmpty(node.Operator.Name) && node.Operator.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+        {
+            return new SubgraphSearchMatch(
+                SubgraphSearchMatchKind.OperatorType,
+                Node: node,
+                MatchedText: node.Operator.Name);
+        }
+
+        string categoryName = node.Operator.Category.ToString();
+        if (categoryName.Contains(query, StringComparison.OrdinalIgnoreCase))
+        {
+            return new SubgraphSearchMatch(
+                SubgraphSearchMatchKind.OperatorCategory,
+                Node: node,
+                MatchedText: categoryName);
+        }
+
+        TensorEdge? matchedTensor = FindMatchingTensor(node.Inputs, query) ?? FindMatchingTensor(node.Outputs, query);
+        if (matchedTensor is not null)
+        {
+            return new SubgraphSearchMatch(
+                SubgraphSearchMatchKind.TensorName,
+                Node: node,
+                Tensor: matchedTensor,
+                MatchedText: matchedTensor.Name);
+        }
+
+        return null;
+    }
+
+    private static TensorEdge? FindMatchingTensor(IReadOnlyList<NodePort> ports, string query)
+    {
+        for (int p = 0; p < ports.Count; p++)
+        {
+            IReadOnlyList<TensorEdge> tensors = ports[p].Tensors;
+            for (int t = 0; t < tensors.Count; t++)
+            {
+                TensorEdge tensor = tensors[t];
+                if (tensor.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    return tensor;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static void MatchBoundaryPorts(
+        IReadOnlyList<GraphPort> ports,
+        bool isGraphInput,
+        string query,
+        int maxResults,
+        List<SubgraphSearchMatch> matches)
+    {
+        for (int i = 0; i < ports.Count && matches.Count < maxResults; i++)
+        {
+            GraphPort port = ports[i];
+            if (!string.IsNullOrEmpty(port.Name) && port.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                TensorEdge? primaryTensor = port.Tensors.Count > 0 ? port.Tensors[0] : null;
+                matches.Add(new SubgraphSearchMatch(
+                    SubgraphSearchMatchKind.BoundaryPort,
+                    Node: null,
+                    Tensor: primaryTensor,
+                    BoundaryPort: port,
+                    IsGraphInput: isGraphInput,
+                    MatchedText: port.Name));
+                continue;
+            }
+
+            for (int t = 0; t < port.Tensors.Count; t++)
+            {
+                TensorEdge tensor = port.Tensors[t];
+                if (tensor.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    matches.Add(new SubgraphSearchMatch(
+                        SubgraphSearchMatchKind.TensorName,
+                        Node: null,
+                        Tensor: tensor,
+                        BoundaryPort: port,
+                        IsGraphInput: isGraphInput,
+                        MatchedText: tensor.Name));
+                    break;
+                }
+            }
+        }
+    }
 }
 

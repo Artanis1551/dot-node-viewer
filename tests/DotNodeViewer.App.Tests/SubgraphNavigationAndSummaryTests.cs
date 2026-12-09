@@ -1,6 +1,12 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
 using DotNodeViewer.App.Controls;
 using DotNodeViewer.App.ViewModels;
+using DotNodeViewer.App.Views;
 using DotNodeViewer.Core.Ir;
+using DotNodeViewer.Layout;
 
 namespace DotNodeViewer.App.Tests;
 
@@ -141,6 +147,64 @@ public sealed class SubgraphNavigationAndSummaryTests
         await Assert.That(vm.HasDiagnostics).IsTrue();
         await Assert.That(vm.DiagnosticsCount).IsEqualTo(2);
         await Assert.That(vm.DiagnosticsList[0].Code).IsEqualTo("DNV_WARN_01");
+    }
+
+    [Test]
+    public async Task PropertiesPanel_GraphListAttribute_RendersDrillDownButtonsForEachChildSubgraph()
+    {
+        await HeadlessAppSession.DispatchAsync(async () =>
+        {
+            HeadlessAppSession.EnsureInitialized();
+
+            Subgraph branchA = new("branch_a", [], [], [], []);
+            Subgraph branchB = new("branch_b", [], [], [], []);
+            GraphNode scanNode = new(
+                "scan_0",
+                new OperatorInfo("Scan", OperatorCategory.ControlFlow),
+                Inputs: [],
+                Outputs: [],
+                Attributes: [new NodeAttribute("bodies", new AttributeValue.GraphList([branchA, branchB]))]);
+            Subgraph root = new("main", [scanNode], [], [], []);
+            ModelGraph model = new(
+                new ModelFormatInfo(ModelFormatId.Onnx, "ONNX"),
+                "test",
+                [root],
+                new Dictionary<string, string>(),
+                []);
+
+            MainWindowViewModel vm = new();
+            vm.CurrentModel = model;
+            vm.SelectedSubgraph = root;
+            vm.Breadcrumbs.Add(new SubgraphBreadcrumbItem("Root: main", root, isCurrent: true));
+            VisualSubgraphLayout layout = ModelGraphLayoutAdapter.Default.CreateLayout(root);
+            vm.CurrentLayout = layout;
+            vm.HasModel = true;
+            vm.SelectedNode = layout.Nodes.First(n => n.GraphNode == scanNode);
+
+            await Assert.That(vm.SelectedNodeAttributes.Count).IsEqualTo(1);
+            await Assert.That(vm.SelectedNodeAttributes[0].HasSubgraphList).IsTrue();
+            await Assert.That(vm.SelectedNodeAttributes[0].HasSingleSubgraph).IsFalse();
+            await Assert.That(vm.SelectedNodeAttributes[0].SubgraphList!.Count).IsEqualTo(2);
+
+            PropertiesPanelView panel = new() { DataContext = vm };
+            Window host = new() { Width = 380, Height = 720, Content = panel };
+            host.Show();
+            host.Measure(new Size(380, 720));
+            host.Arrange(new Rect(0, 0, 380, 720));
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            List<Button> drillButtons = panel.GetVisualDescendants()
+                .OfType<Button>()
+                .Where(b => b.IsVisible && AutomationProperties.GetName(b) == "Drill Down Child Subgraph")
+                .ToList();
+
+            await Assert.That(drillButtons.Count).IsEqualTo(2);
+            drillButtons[1].Command!.Execute(drillButtons[1].CommandParameter);
+            await Assert.That(vm.SelectedSubgraph).IsEqualTo(branchB);
+            await Assert.That(vm.Breadcrumbs.Count).IsEqualTo(2);
+
+            host.Close();
+        });
     }
 }
 

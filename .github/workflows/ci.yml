@@ -43,7 +43,7 @@ jobs:
         run: dotnet test tests/DotNodeViewer.App.Tests -c Release --no-build -- --output Detailed
 
       - name: Run Core unit & synthetic tests (Release)
-        run: dotnet test tests/DotNodeViewer.Core.Tests -c Release --no-build -- --output Detailed --treenode-filter "/*/*/(CoreSmokeTests|PublicApiEncapsulationTests|UnifiedGraphIrTests|IrFormattingTests|RandomAccessSourceAndBinaryCursorTests|ProtoReaderTests|FlatBufferTableTests|ModelProbeAndRegistryTests|ModelFormatExtensionsTests|ModelFixtureLoaderTests|ZipDirectoryTests|PickleMachineTests|OnnxSyntheticTests|TfliteSyntheticTests|ExecuTorchSyntheticTests|PyTorchSyntheticTests|PyTorchPt2SyntheticTests|KerasSyntheticTests|MlirSyntheticTests|GgufSyntheticTests)/*"
+        run: dotnet test tests/DotNodeViewer.Core.Tests -c Release --no-build -- --output Detailed --treenode-filter "/*/*/(CoreSmokeTests|PublicApiEncapsulationTests|UnifiedGraphIrTests|IrFormattingTests|SubgraphSearchAndNavigationTests|RandomAccessSourceAndBinaryCursorTests|ProtoReaderTests|FlatBufferTableTests|ModelProbeAndRegistryTests|ModelFormatExtensionsTests|ModelFixtureLoaderTests|ZipDirectoryTests|PickleMachineTests|OnnxSyntheticTests|TfliteSyntheticTests|ExecuTorchSyntheticTests|PyTorchSyntheticTests|PyTorchPt2SyntheticTests|KerasSyntheticTests|MlirSyntheticTests|GgufSyntheticTests)/*"
 
       - name: Generate DocFX C# API metadata (warnings as errors)
         run: dotnet tool run docfx metadata docs/site/docfx.json --warningsAsErrors
