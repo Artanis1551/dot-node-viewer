@@ -201,6 +201,16 @@ public sealed class NodeAttributeItem
     /// Gets a value indicating whether this attribute represents a drill-down candidate subgraph.
     /// </summary>
     public bool HasSubgraph => Subgraph is not null || (SubgraphList is not null && SubgraphList.Count > 0);
+
+    /// <summary>
+    /// Gets a value indicating whether this attribute holds a single nested <see cref="Subgraph"/>.
+    /// </summary>
+    public bool HasSingleSubgraph => Subgraph is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether this attribute holds a list of nested <see cref="Subgraph"/> instances.
+    /// </summary>
+    public bool HasSubgraphList => SubgraphList is { Count: > 0 };
 }
 
 /// <summary>

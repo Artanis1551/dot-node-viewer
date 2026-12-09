@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:DotNodeViewer.App.ViewModels"
              xmlns:views="using:DotNodeViewer.App.Views"
+             xmlns:ir="using:DotNodeViewer.Core.Ir"
              mc:Ignorable="d" d:DesignWidth="360" d:DesignHeight="700"
              x:Class="DotNodeViewer.App.Views.PropertiesPanelView"
              x:DataType="vm:MainWindowViewModel"
@@ -682,13 +683,33 @@
 
                         <Button Classes="sample-btn"
                                 Padding="6,2"
-                                IsVisible="{Binding HasSubgraph}"
+                                IsVisible="{Binding HasSingleSubgraph}"
                                 Command="{Binding $parent[views:PropertiesPanelView].((vm:MainWindowViewModel)DataContext).DrillDownSubgraphCommand}"
                                 CommandParameter="{Binding Subgraph}"
                                 AutomationProperties.Name="Drill Down Subgraph"
                                 ToolTip.Tip="Drill down into child subgraph">
                           <TextBlock Text="Drill Down ➔" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource ShellAccentPrimaryBrush}" />
                         </Button>
+
+                        <ItemsControl ItemsSource="{Binding SubgraphList}" IsVisible="{Binding HasSubgraphList}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                              <StackPanel Orientation="Horizontal" Spacing="4" />
+                            </ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="ir:Subgraph">
+                              <Button Classes="sample-btn"
+                                      Padding="6,2"
+                                      Command="{Binding $parent[views:PropertiesPanelView].((vm:MainWindowViewModel)DataContext).DrillDownSubgraphCommand}"
+                                      CommandParameter="{Binding}"
+                                      AutomationProperties.Name="Drill Down Child Subgraph"
+                                      ToolTip.Tip="Drill down into child subgraph">
+                                <TextBlock Text="{Binding Name, StringFormat='{}{0} ➔'}" FontSize="9.5" FontWeight="SemiBold" Foreground="{DynamicResource ShellAccentPrimaryBrush}" />
+                              </Button>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                       </StackPanel>
 
                       <Border Grid.Column="2"

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using DotNodeViewer.Core.Abstractions;
 using DotNodeViewer.Core.Ir;
 using DotNodeViewer.Layout;
 
@@ -141,7 +142,7 @@ public sealed partial class SearchPanelViewModel : ObservableObject
     public ObservableCollection<SearchResultItem> Results { get; } = new();
 
     /// <summary>
-    /// Executes a search query across the specified <paramref name="layout"/>.
+    /// Executes a search query across the specified <paramref name="layout"/> using <see cref="GraphIndex.Search(Subgraph, string, int)"/>.
     /// </summary>
     /// <param name="layout">The active positioned layout to search.</param>
     public void PerformSearch(VisualSubgraphLayout? layout)
@@ -158,121 +159,80 @@ public sealed partial class SearchPanelViewModel : ObservableObject
             return;
         }
 
-        string q = Query.Trim();
-        List<SearchResultItem> matches = new();
+        IReadOnlyList<SubgraphSearchMatch> coreMatches = GraphIndex.Search(layout.Subgraph, Query, MaxResults);
 
-        for (int i = 0; i < layout.Nodes.Count && matches.Count < MaxResults; i++)
+        Dictionary<GraphNode, VisualNode> visualByGraphNode = new(ReferenceEqualityComparer.Instance);
+        Dictionary<GraphPort, VisualNode> visualByBoundaryPort = new(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < layout.Nodes.Count; i++)
         {
-            VisualNode node = layout.Nodes[i];
-            string opType = node.Title;
-            string nodeName = node.GraphNode?.Name ?? node.Subtitle ?? node.Title;
-            string categoryName = node.Category.ToString();
-            string brushKey = $"OpCategory{node.Category}Brush";
-
-            // 1. Match Node Instance Name
-            if (!string.IsNullOrEmpty(nodeName) && nodeName.Contains(q, StringComparison.OrdinalIgnoreCase))
+            VisualNode vn = layout.Nodes[i];
+            if (vn.GraphNode is not null)
             {
-                matches.Add(new SearchResultItem(
-                    title: nodeName,
-                    subtitle: $"Operator: {opType} ({categoryName})",
-                    category: SearchResultCategory.Node,
-                    targetNode: node,
-                    categoryBrushKey: brushKey));
-                continue;
+                visualByGraphNode.TryAdd(vn.GraphNode, vn);
             }
-
-            // 2. Match Operator Type Name
-            if (opType.Contains(q, StringComparison.OrdinalIgnoreCase))
+            else if (vn.BoundaryPort is not null)
             {
-                matches.Add(new SearchResultItem(
-                    title: opType,
-                    subtitle: $"Instance: {nodeName} ({categoryName})",
-                    category: SearchResultCategory.Operator,
-                    targetNode: node,
-                    categoryBrushKey: brushKey));
-                continue;
-            }
-
-            // 3. Match Category Name
-            if (categoryName.Contains(q, StringComparison.OrdinalIgnoreCase))
-            {
-                matches.Add(new SearchResultItem(
-                    title: nodeName,
-                    subtitle: $"Category: {categoryName} ({opType})",
-                    category: SearchResultCategory.Category,
-                    targetNode: node,
-                    categoryBrushKey: brushKey));
-                continue;
-            }
-
-            // 4. Match Connected Tensors
-            if (node.GraphNode is not null)
-            {
-                GraphNode gn = node.GraphNode;
-                string? matchedTensor = null;
-
-                for (int p = 0; p < gn.Inputs.Count && matchedTensor is null; p++)
-                {
-                    NodePort port = gn.Inputs[p];
-                    for (int t = 0; t < port.Tensors.Count; t++)
-                    {
-                        if (port.Tensors[t].Name.Contains(q, StringComparison.OrdinalIgnoreCase))
-                        {
-                            matchedTensor = port.Tensors[t].Name;
-                            break;
-                        }
-                    }
-                }
-
-                if (matchedTensor is null)
-                {
-                    for (int p = 0; p < gn.Outputs.Count && matchedTensor is null; p++)
-                    {
-                        NodePort port = gn.Outputs[p];
-                        for (int t = 0; t < port.Tensors.Count; t++)
-                        {
-                            if (port.Tensors[t].Name.Contains(q, StringComparison.OrdinalIgnoreCase))
-                            {
-                                matchedTensor = port.Tensors[t].Name;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                if (matchedTensor is not null)
-                {
-                    matches.Add(new SearchResultItem(
-                        title: nodeName,
-                        subtitle: $"Tensor: {matchedTensor}",
-                        category: SearchResultCategory.Tensor,
-                        targetNode: node,
-                        categoryBrushKey: brushKey,
-                        matchedTensorName: matchedTensor));
-                }
-            }
-            else if (node.BoundaryPort is not null)
-            {
-                for (int t = 0; t < node.BoundaryPort.Tensors.Count; t++)
-                {
-                    if (node.BoundaryPort.Tensors[t].Name.Contains(q, StringComparison.OrdinalIgnoreCase))
-                    {
-                        matches.Add(new SearchResultItem(
-                            title: node.Title,
-                            subtitle: $"Boundary Tensor: {node.BoundaryPort.Tensors[t].Name}",
-                            category: SearchResultCategory.Tensor,
-                            targetNode: node,
-                            categoryBrushKey: brushKey,
-                            matchedTensorName: node.BoundaryPort.Tensors[t].Name));
-                        break;
-                    }
-                }
+                visualByBoundaryPort.TryAdd(vn.BoundaryPort, vn);
             }
         }
 
-        foreach (SearchResultItem item in matches)
+        for (int i = 0; i < coreMatches.Count && Results.Count < MaxResults; i++)
         {
-            Results.Add(item);
+            SubgraphSearchMatch match = coreMatches[i];
+            if (match.Node is not null && visualByGraphNode.TryGetValue(match.Node, out VisualNode? nodeVisual))
+            {
+                string opType = nodeVisual.Title;
+                string nodeName = match.Node.Name;
+                string categoryName = nodeVisual.Category.ToString();
+                string brushKey = $"OpCategory{nodeVisual.Category}Brush";
+
+                SearchResultItem? item = match.Kind switch
+                {
+                    SubgraphSearchMatchKind.NodeName => new SearchResultItem(
+                        title: nodeName,
+                        subtitle: $"Operator: {opType} ({categoryName})",
+                        category: SearchResultCategory.Node,
+                        targetNode: nodeVisual,
+                        categoryBrushKey: brushKey),
+                    SubgraphSearchMatchKind.OperatorType => new SearchResultItem(
+                        title: opType,
+                        subtitle: $"Instance: {nodeName} ({categoryName})",
+                        category: SearchResultCategory.Operator,
+                        targetNode: nodeVisual,
+                        categoryBrushKey: brushKey),
+                    SubgraphSearchMatchKind.OperatorCategory => new SearchResultItem(
+                        title: nodeName,
+                        subtitle: $"Category: {categoryName} ({opType})",
+                        category: SearchResultCategory.Category,
+                        targetNode: nodeVisual,
+                        categoryBrushKey: brushKey),
+                    SubgraphSearchMatchKind.TensorName => new SearchResultItem(
+                        title: nodeName,
+                        subtitle: $"Tensor: {match.Tensor?.Name ?? match.MatchedText}",
+                        category: SearchResultCategory.Tensor,
+                        targetNode: nodeVisual,
+                        categoryBrushKey: brushKey,
+                        matchedTensorName: match.Tensor?.Name ?? match.MatchedText),
+                    _ => null,
+                };
+
+                if (item is not null)
+                {
+                    Results.Add(item);
+                }
+            }
+            else if (match.BoundaryPort is not null && visualByBoundaryPort.TryGetValue(match.BoundaryPort, out VisualNode? portVisual))
+            {
+                string brushKey = $"OpCategory{portVisual.Category}Brush";
+                string matchedTensor = match.Tensor?.Name ?? match.MatchedText ?? match.BoundaryPort.Name;
+                Results.Add(new SearchResultItem(
+                    title: portVisual.Title,
+                    subtitle: $"Boundary Tensor: {matchedTensor}",
+                    category: SearchResultCategory.Tensor,
+                    targetNode: portVisual,
+                    categoryBrushKey: brushKey,
+                    matchedTensorName: matchedTensor));
+            }
         }
 
         ResultCount = Results.Count;
