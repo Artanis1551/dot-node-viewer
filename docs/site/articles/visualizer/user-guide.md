@@ -124,14 +124,14 @@ To inspect numerical weights without paying eager allocation costs on model load
 ### 4.1 Inspecting Initializer & Weight Payloads
 1. Click any node containing weights (such as a Convolution or Dense layer).
 2. In the right-hand **Properties Panel**, locate the input tensor in the **Inputs & Weights** section.
-3. Click the **Inspect Weights** button next to the tensor.
-4. The embedded inspector panel decodes up to 64 KB of raw tensor values directly from the model stream.
+3. Click the **Weights 🔍** button next to the tensor.
+4. The embedded inspector panel decodes up to **64 preview elements** via `TensorValueReader` (supporting sibling external `.bin` shards) and computes streaming tensor statistics (`Min`, `Max`, `Mean`, `StdDev`, `Zero %`, `NaN / Inf`, and health indicator badges) via `WeightStatisticsAnalyzer`.
 
 ### 4.2 Inspector Telemetry & Formats
-- **Metadata:** Displays data type (e.g., `Float32`, `Float16`, `BFloat16`, `Int8`, `UInt8`), shape dimensions, element count, and stream byte range (`Offset`, `ByteLength`).
-- **Summary Statistics:** Computes minimum, maximum, mean, percentage of zero values, and NaN / Infinity counts across the sampled window.
-- **Raw vs. Dequantized Preview:** For quantized tensors (`INT8`, `UINT8`), displays both raw stored integer bytes and affine-dequantized real values based on the tensor's scale and zero-point parameters.
-- **External Shards:** For models utilizing external weight binaries (such as ONNX external data or PyTorch `.pt` ZIP archives), displays external file path references safely.
+- **Metadata:** Displays data type (e.g., `Float32`, `Float16`, `BFloat16`, `Float8E4M3`, `Float8E5M2`, `Int4`, `Int8`, `UInt8`), shape dimensions, element count, and stream byte range (`Offset`, `ByteLength`).
+- **Streaming Weight Statistics:** Displays exact or sampled (`SampleBudgetElements = 1,000,000`) statistics (`Min`, `Max`, `Mean`, `StdDev`, `Zero %`, `NaN / Inf`) and health indicator pills (`All Zero`, `High Sparsity`, `Heavy Tailed`, `Has NaN`, etc.).
+- **Raw vs. Dequantized Preview:** For quantized tensors (`INT8`, `UINT8`, `INT4`), displays both raw stored values and per-tensor or per-channel affine-dequantized real values based on `AffineQuantization.QuantizedDimension`.
+- **Encoded & External Payloads:** Hardware-compressed (`EthosUCompressedWeights`) and GGML block-quantized (`GgmlQuantizedBlock`) payloads display an explicit encoded-payload notice rather than raw hex bytes; ONNX external tensor references resolve sibling shards safely relative to the model directory.
 
 ---
 

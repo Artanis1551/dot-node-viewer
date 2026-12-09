@@ -160,9 +160,41 @@ foreach (GraphNode node in main.Nodes)
     IReadOnlyList<GraphNode> downstream = index.GetDownstreamNodes(node);
     Console.WriteLine($"{node.Name} ({node.Operator.Name}): {upstream.Count} in -> {downstream.Count} out");
 }
+// 4. Query supported extensions, layout-free search, and child-subgraph navigation:
+IReadOnlyList<string> supported = ModelFormatRegistry.Default.SupportedExtensions;
+IReadOnlyList<SubgraphSearchMatch> matches = index.Search("Conv", maxResults: 20);
+IReadOnlyList<ChildSubgraphReference> children = index.GetAllChildSubgraphs();
 ```
 
-### Reading Lazy Tensor Weights On Demand (`TensorDataLoader`)
+### Decoding Bounded Tensor Previews & Formatting IR (`TensorValueReader` & `IrFormatting`)
+
+```csharp
+using DotNodeViewer.Core.Abstractions;
+using DotNodeViewer.Core.Ir;
+
+// Format attributes, shapes, and quantization descriptors culture-invariantly:
+foreach (NodeAttribute attr in main.Nodes[0].Attributes)
+{
+    Console.WriteLine($"{attr.Name} ({IrFormatting.GetAttributeTypeName(attr.Value)}) = {IrFormatting.FormatAttributeValue(attr.Value)}");
+}
+
+// Read up to 64 decoded elements (with automatic per-tensor or per-channel affine dequantization):
+TensorEdge? weight = main.Tensors.FirstOrDefault(t => t.Kind == TensorKind.Initializer);
+if (weight is not null)
+{
+    TensorValues preview = await TensorValueReader.ReadAsync(stream, weight, maxElements: 64);
+    if (preview.IsSuccess)
+    {
+        Console.WriteLine($"Decoded {preview.Values.Count} of {preview.TotalElementCount} values");
+    }
+    else
+    {
+        Console.WriteLine($"Status: {preview.Status} ({preview.DiagnosticMessage})");
+    }
+}
+```
+
+### Reading Raw Lazy Tensor Slices (`TensorDataLoader`)
 
 ```csharp
 using System.Buffers;

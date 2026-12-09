@@ -18,6 +18,8 @@
       href: visualizer/embedding-controls.md
     - name: Analyzing Weight Statistics
       href: analysis/weight-statistics.md
+    - name: Structural Model & Subgraph Summary
+      href: analysis/model-summary.md
 - name: Reference
   items:
     - name: Supported Model Formats

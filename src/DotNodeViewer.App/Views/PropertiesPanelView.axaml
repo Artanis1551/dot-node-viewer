@@ -375,6 +375,92 @@
           </Grid>
         </Border>
 
+        <!-- Structural Parameter & Precision Summary Card -->
+        <Border Background="{DynamicResource ShellSurfaceElevatedBrush}"
+                BorderBrush="{DynamicResource ShellBorderMutedBrush}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusMedium}"
+                Padding="12,10"
+                AutomationProperties.Name="Model Summary Card"
+                AutomationProperties.AutomationId="ModelSummaryCard">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,*">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock Text="Parameters" FontSize="9.5" Foreground="{DynamicResource ShellTextSecondaryBrush}" />
+                <TextBlock Text="{Binding TotalParametersFormatted}"
+                           FontFamily="{DynamicResource CodeFontFamily}"
+                           FontSize="12"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource ShellTextPrimaryBrush}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Text="Weight Storage" FontSize="9.5" Foreground="{DynamicResource ShellTextSecondaryBrush}" />
+                <TextBlock Text="{Binding TotalWeightBytesFormatted}"
+                           FontFamily="{DynamicResource CodeFontFamily}"
+                           FontSize="12"
+                           FontWeight="Bold"
+                           Foreground="{DynamicResource ShellTextPrimaryBrush}" />
+              </StackPanel>
+            </Grid>
+
+            <WrapPanel Orientation="Horizontal">
+              <Border Background="{DynamicResource ShellSurfaceBaseBrush}"
+                      BorderBrush="{DynamicResource ShellBorderMutedBrush}"
+                      BorderThickness="1"
+                      CornerRadius="{DynamicResource RadiusPill}"
+                      Padding="8,2"
+                      Margin="0,0,6,4">
+                <TextBlock Text="{Binding PrecisionMixText}"
+                           FontSize="10"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource ShellTextPrimaryBrush}" />
+              </Border>
+              <Border IsVisible="{Binding HasDelegateBlocks}"
+                      Background="{DynamicResource ShellAccentSubtleBrush}"
+                      BorderBrush="{DynamicResource ShellAccentPrimaryBrush}"
+                      BorderThickness="1"
+                      CornerRadius="{DynamicResource RadiusPill}"
+                      Padding="8,2"
+                      Margin="0,0,6,4">
+                <TextBlock Text="{Binding DelegateBlocksText}"
+                           FontSize="10"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource ShellAccentPrimaryBrush}" />
+              </Border>
+            </WrapPanel>
+
+            <ItemsControl ItemsSource="{Binding WeightDataTypeBreakdown}" IsVisible="{Binding HasWeightDataTypeBreakdown}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DataTypeWeightBreakdownItem">
+                  <Border Background="{DynamicResource ShellSurfaceBaseBrush}"
+                          BorderBrush="{DynamicResource ShellBorderMutedBrush}"
+                          BorderThickness="1"
+                          CornerRadius="{DynamicResource RadiusSmall}"
+                          Padding="6,2"
+                          Margin="0,2,4,0">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding DataTypeName}"
+                                 FontFamily="{DynamicResource CodeFontFamily}"
+                                 FontSize="9.5"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource ShellAccentPrimaryBrush}" />
+                      <TextBlock Text="{Binding FormattedByteSize}"
+                                 FontFamily="{DynamicResource CodeFontFamily}"
+                                 FontSize="9.5"
+                                 Foreground="{DynamicResource ShellTextSecondaryBrush}" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
         <!-- Subgraph Inputs Section -->
         <StackPanel Spacing="8">
           <StackPanel Orientation="Horizontal" Spacing="6">
