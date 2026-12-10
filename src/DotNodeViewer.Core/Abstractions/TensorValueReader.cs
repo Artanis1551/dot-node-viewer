@@ -367,7 +367,7 @@ public static class TensorValueReader
         bool isTruncated = totalElements > toRead;
         if (toRead == 0)
         {
-            double[]? emptyDequant = tensor.Descriptor.Quantization is AffineQuantization ? [] : null;
+            double[]? emptyDequant = (tensor.Descriptor.Quantization is AffineQuantization) ? [] : null;
             return new TensorValues(
                 TensorValueReadStatus.Success,
                 slice.DataType,
@@ -444,7 +444,7 @@ public static class TensorValueReader
     {
         if (slice.ByteLength == 0 || shapeCount == 0)
         {
-            double[]? emptyDequant = tensor.Descriptor.Quantization is AffineQuantization ? [] : null;
+            double[]? emptyDequant = (tensor.Descriptor.Quantization is AffineQuantization) ? [] : null;
             return new TensorValues(
                 TensorValueReadStatus.Success,
                 slice.DataType,
