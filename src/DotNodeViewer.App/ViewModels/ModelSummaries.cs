@@ -353,3 +353,14 @@ public sealed class NodePortItem
     public bool CanInspectWeights => Tensor?.Data is not null;
 }
 
+/// <summary>
+/// Represents a weight payload footprint entry grouped by element data type for the Graph Overview panel.
+/// </summary>
+/// <param name="DataTypeName">The canonical element data type name (for example, <c>Float32</c> or <c>Int8</c>).</param>
+/// <param name="ByteLength">The total payload bytes for this data type.</param>
+/// <param name="FormattedByteSize">The human-readable formatted byte size (for example, <c>1.4 MB</c>).</param>
+public sealed record DataTypeWeightBreakdownItem(
+    string DataTypeName,
+    long ByteLength,
+    string FormattedByteSize);
+

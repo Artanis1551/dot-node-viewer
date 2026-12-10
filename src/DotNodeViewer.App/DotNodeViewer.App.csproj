@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\DotNodeViewer.Core\DotNodeViewer.Core.csproj" />
     <ProjectReference Include="..\DotNodeViewer.Layout\DotNodeViewer.Layout.csproj" />
+    <ProjectReference Include="..\DotNodeViewer.Analysis\DotNodeViewer.Analysis.csproj" />
   </ItemGroup>
 
   <ItemGroup>

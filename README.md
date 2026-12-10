@@ -35,8 +35,8 @@ dot-node-viewer.sln
 ├── src/
 │   ├── DotNodeViewer.Core/       # Pure C# Unified Graph IR + format detectors & streaming readers
 │   ├── DotNodeViewer.Layout/     # Pure C# Sugiyama/dagre layered graph layout (depends ONLY on Core)
-│   ├── DotNodeViewer.Analysis/   # Pure C# UI-free analysis: streaming weight statistics, histograms, health flags (depends ONLY on Core)
-│   ├── DotNodeViewer.App/        # Shared Avalonia UI, ViewModels, GraphCanvas, Themes (depends on Core + Layout)
+│   ├── DotNodeViewer.Analysis/   # Pure C# UI-free analysis: weight stats, histograms, zero-I/O ModelSummary (depends ONLY on Core)
+│   ├── DotNodeViewer.App/        # Shared Avalonia UI, ViewModels, GraphCanvas, Themes (depends on Core + Layout + Analysis)
 │   ├── DotNodeViewer.Desktop/    # Cross-platform desktop executable (Linux / macOS / Windows)
 │   └── DotNodeViewer.Browser/    # WebAssembly (net8.0, browser-wasm) head
 ├── tools/
@@ -82,7 +82,10 @@ using DotNodeViewer.Core.Ir;
 
 await using FileStream stream = File.OpenRead("model.onnx");
 
-// Detect and extract the Unified Graph IR without loading raw weight tensors into memory:
+// 1. Discover supported file extensions directly from the registry:
+IReadOnlyList<string> extensions = ModelFormatRegistry.Default.SupportedExtensions;
+
+// 2. Detect and extract the Unified Graph IR without loading raw weight tensors into memory:
 ModelGraph graph = await ModelFormatRegistry.Default.ReadAsync(
     stream,
     new ModelReadOptions { FileName = "model.onnx" });
@@ -90,9 +93,20 @@ ModelGraph graph = await ModelFormatRegistry.Default.ReadAsync(
 Subgraph primary = graph.PrimarySubgraph!;
 GraphIndex index = new(primary);
 
+// 3. Layout-free search, child-subgraph navigation, and IR formatting:
+IReadOnlyList<SubgraphSearchMatch> convMatches = index.Search("Conv");
 foreach (GraphNode node in primary.Nodes)
 {
+    IReadOnlyList<ChildSubgraphReference> children = GraphIndex.GetChildSubgraphs(node);
     Console.WriteLine($"{node.Name}: {node.Operator.Name} ({node.Operator.Category})");
+}
+
+// 4. Bounded weight value decoding (with per-channel affine dequantization):
+TensorEdge? weight = primary.Tensors.FirstOrDefault(t => t.Kind == TensorKind.Initializer);
+if (weight is not null)
+{
+    TensorValues preview = await TensorValueReader.ReadAsync(stream, weight, maxElements: 64);
+    Console.WriteLine($"Decoded {preview.Values.Count} values (status={preview.Status})");
 }
 ```
 
@@ -137,7 +151,7 @@ dotnet run --project src/DotNodeViewer.Desktop -c Release -- tests/DotNodeViewer
 - **Cross-Platform Drag-and-Drop Loading:** Drop model files directly onto the desktop window or browser canvas with pre-drop format validation, multi-file companion weight handling (e.g. pairing `.onnx` with `.onnx.data`), directory scanning, and `Escape` key dismissal.
 - **Interactive GraphCanvas:** Immediate-mode rendering of neural network topologies directly via Avalonia `DrawingContext` maintaining interactive framerates even on large models (`mobilenetv2`).
 - **Navigation & Pan/Zoom:** Canvas dragging, middle-mouse pan, trackpad scroll, zoom-around-cursor (`Ctrl` + wheel), keyboard shortcuts (`Ctrl+O` / `Cmd+O` open model, `Ctrl+F` search, `Tab`, `Up`/`Down` connected traversal, `F` or `Ctrl+0` zoom-to-fit, `Escape`), and bottom-right HUD controls.
-- **On-Demand Weight Inspector:** Inspects raw weights directly from the model stream on demand without eager memory allocations. Decodes FP32, FP16, BF16, INT8, UINT8, INT32, INT64, displays min/max/mean/zero statistics, and renders real-time affine dequantized values alongside raw integer bytes.
+- **On-Demand Weight Inspector:** Inspects raw weights on demand via `TensorValueReader` and `WeightStatisticsAnalyzer` without eager allocations. Decodes FP32, FP16, BF16, FP8 (E4M3/E5M2), INT4/UINT4, INT8/UINT8, INT16/32/64, displays full-tensor streaming statistics (`Min`, `Max`, `Mean`, `StdDev`, `Zero %`, `NaN/Inf`, health flags), renders per-tensor and per-channel affine-dequantized values, and flags encoded (`EthosUCompressedWeights`, `GgmlQuantizedBlock`) or external shard payloads explicitly.
 - **Categorized Search (`Ctrl+F`):** Searches across operator types, instance names, categories, and tensors with keyboard navigation and camera centering on matched nodes.
 - **1-Hop Neighborhood Highlighting & Dimming:** Dynamically highlights predecessor (amber) and successor (emerald) connections while dimming unrelated graph branches to 25% opacity.
 - **Interactive Minimap:** Collapsible bottom-left minimap displaying the full graph layout and draggable viewport indicator for spatial navigation in large models.
@@ -223,7 +237,7 @@ The core model parsing, layout engines, and CLI tool are packaged as independent
 
 * **`DotNodeViewer.Core`**: Pure C# Unified Graph IR, format detectors, streaming readers for ONNX, TFLite, ExecuTorch, PyTorch, Keras, MLIR and GGUF, plus lazy tensor data loaders.
 * **`DotNodeViewer.Layout`**: Pure C# Sugiyama-style layered graph layout engine and spatial grid index for neural network topologies.
-* **`DotNodeViewer.Analysis`**: Pure C# UI-free analysis library for streaming weight statistics, histograms, health indicators, and node metric providers.
+* **`DotNodeViewer.Analysis`**: Pure C# UI-free analysis library for streaming weight statistics, histograms, health indicators, zero-I/O structural summaries (`ModelSummary` / `SubgraphSummary`), and node metric providers.
 * **`DotNodeViewer.Cli`**: Cross-platform `.NET 8` Global Tool (`dot-node-viewer`) for format detection, graph inspection, golden snapshots, NPU command stream disassembly, and streaming weight statistics (`stats`).
 
 ```bash

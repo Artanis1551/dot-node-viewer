@@ -24,6 +24,80 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
     /// </summary>
     public static WeightStatisticsAnalyzer Default { get; } = new();
 
+    /// <summary>
+    /// Computes streaming weight statistics for a single <paramref name="tensor"/> from an already-open seekable
+    /// <paramref name="stream"/> without disposing <paramref name="stream"/>.
+    /// </summary>
+    /// <param name="tensor">The tensor to analyze.</param>
+    /// <param name="stream">The readable, seekable stream containing the tensor payload.</param>
+    /// <param name="options">Optional analysis options; defaults to a new <see cref="WeightStatisticsOptions"/> instance.</param>
+    /// <param name="subgraphName">Optional owning subgraph name for diagnostic context.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>The computed <see cref="TensorStatistics"/>.</returns>
+    public static async ValueTask<TensorStatistics> AnalyzeTensorAsync(
+        TensorEdge tensor,
+        Stream stream,
+        WeightStatisticsOptions? options = null,
+        string subgraphName = "",
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(tensor);
+        ArgumentNullException.ThrowIfNull(stream);
+
+        WeightStatisticsOptions effectiveOptions = options ?? new WeightStatisticsOptions();
+        ValidateOptions(effectiveOptions);
+
+        TensorPlan plan = TensorPlan.Create(subgraphName ?? string.Empty, tensor, effectiveOptions);
+        if (!plan.CanCompute)
+        {
+            return plan.ToUncomputed();
+        }
+
+        if (!stream.CanRead || !stream.CanSeek)
+        {
+            return plan.ToFailed("Stream must be readable and seekable to analyze tensor weights.");
+        }
+
+        byte[]? byteBuffer = null;
+        double[]? valueBuffer = null;
+        try
+        {
+            byteBuffer = ArrayPool<byte>.Shared.Rent(plan.BlockBytes);
+            valueBuffer = ArrayPool<double>.Shared.Rent(plan.MaxElementsPerBlock);
+
+            TensorAccumulator accumulator = new(effectiveOptions.DistinctValueCap, plan.ChannelCount, plan.ChannelInner);
+            ProgressCounter counter = new(progress: null, total: 0);
+
+            await RunPassAsync(plan, stream, byteBuffer, valueBuffer, secondPass: false, accumulator, counter, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (effectiveOptions.Detail == StatisticsDetail.Full)
+            {
+                accumulator.BeginSecondPass(effectiveOptions.OutlierSigma);
+                await RunPassAsync(plan, stream, byteBuffer, valueBuffer, secondPass: true, accumulator, counter, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            return plan.ToStatistics(accumulator, effectiveOptions);
+        }
+        catch (ModelParseException ex)
+        {
+            return plan.ToFailed($"Failed to read tensor payload: {ex.Message}");
+        }
+        finally
+        {
+            if (byteBuffer is not null)
+            {
+                ArrayPool<byte>.Shared.Return(byteBuffer);
+            }
+
+            if (valueBuffer is not null)
+            {
+                ArrayPool<double>.Shared.Return(valueBuffer);
+            }
+        }
+    }
+
     /// <inheritdoc />
     public async ValueTask<ModelWeightReport> AnalyzeAsync(
         ModelGraph graph,
@@ -94,10 +168,9 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
         List<TensorPlan> plans = [];
         foreach (Subgraph subgraph in graph.Subgraphs)
         {
-            HashSet<string> seen = new(StringComparer.Ordinal);
-            foreach (TensorEdge tensor in EnumerateWeightTensors(subgraph))
+            foreach (TensorEdge tensor in TensorMetadataMetrics.EnumerateUniqueWeightTensors(subgraph))
             {
-                if (!seen.Add(tensor.Name) || (options.TensorFilter is not null && !options.TensorFilter(tensor.Name)))
+                if (options.TensorFilter is not null && !options.TensorFilter(tensor.Name))
                 {
                     continue;
                 }
@@ -108,34 +181,6 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
 
         return plans;
     }
-
-    private static IEnumerable<TensorEdge> EnumerateWeightTensors(Subgraph subgraph)
-    {
-        foreach (TensorEdge tensor in subgraph.Tensors)
-        {
-            if (IsWeight(tensor))
-            {
-                yield return tensor;
-            }
-        }
-
-        foreach (GraphNode node in subgraph.Nodes)
-        {
-            foreach (NodePort port in node.Inputs)
-            {
-                foreach (TensorEdge tensor in port.Tensors)
-                {
-                    if (IsWeight(tensor))
-                    {
-                        yield return tensor;
-                    }
-                }
-            }
-        }
-    }
-
-    private static bool IsWeight(TensorEdge tensor) =>
-        tensor.Data is not null && tensor.Kind is TensorKind.Initializer or TensorKind.Constant;
 
     private static async Task<TensorStatistics> AnalyzeTensorAsync(
         TensorPlan plan,
@@ -205,7 +250,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
         TensorDataSlice payload = plan.Slice!;
         if (plan.IsVarint)
         {
-            VarintState state = default;
+            VarintDecodeState state = default;
             long absolute = 0;
             long offset = 0;
             while (offset < payload.ByteLength)
@@ -214,11 +259,21 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
                 int length = (int)Math.Min(plan.BlockBytes, payload.ByteLength - offset);
                 TensorDataSlice block = payload with { StreamOffset = payload.StreamOffset + offset, ByteLength = length };
                 int read = await TensorDataLoader.ReadSliceAsync(stream, block, byteBuffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
-                int decoded = ElementDecoder.DecodeVarint(plan.Kind, byteBuffer.AsSpan(0, read), valueBuffer, ref state);
+                int decoded = TensorElementDecoder.DecodeVarint(plan.Kind, byteBuffer.AsSpan(0, read), valueBuffer.AsSpan(0, plan.MaxElementsPerBlock), ref state);
+                if (plan.TotalElements >= 0 && absolute + decoded > plan.TotalElements)
+                {
+                    decoded = (int)Math.Max(0, plan.TotalElements - absolute);
+                }
+
                 Consume(accumulator, valueBuffer.AsSpan(0, decoded), absolute, secondPass);
                 absolute += decoded;
                 offset += read;
                 counter.Add(read);
+
+                if (plan.TotalElements >= 0 && absolute >= plan.TotalElements)
+                {
+                    break;
+                }
             }
 
             return;
@@ -232,7 +287,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
             int length = (int)Math.Min(plan.BlockBytes, plan.PayloadBytes - byteOffset);
             TensorDataSlice block = payload with { StreamOffset = payload.StreamOffset + byteOffset, ByteLength = length };
             int read = await TensorDataLoader.ReadSliceAsync(stream, block, byteBuffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
-            int decoded = ElementDecoder.DecodeRaw(plan.Kind, byteBuffer.AsSpan(0, read), valueBuffer);
+            int decoded = TensorElementDecoder.DecodeRaw(plan.Kind, byteBuffer.AsSpan(0, read), valueBuffer);
             long absolute = blockIndex * plan.ElementsPerBlock;
             if (absolute + decoded > plan.TotalElements)
             {
@@ -290,7 +345,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
 
         public TensorDataSlice? Slice { get; private set; }
 
-        public ElementKind Kind { get; private set; }
+        public TensorElementKind Kind { get; private set; }
 
         public bool IsVarint { get; private set; }
 
@@ -399,7 +454,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
                 flags.Add(WeightHealthIndicator.ConstantValue);
             }
 
-            if (ElementDecoder.IsFloatingPoint(Kind) && !acc.DistinctIsCapped && acc.DistinctCount is >= 2 and <= 256 && acc.SampledCount > 256)
+            if (TensorElementDecoder.IsFloatingPoint(Kind) && !acc.DistinctIsCapped && acc.DistinctCount is >= 2 and <= 256 && acc.SampledCount > 256)
             {
                 flags.Add(WeightHealthIndicator.QuantizedLooking);
             }
@@ -464,7 +519,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
                 _subgraphName,
                 _tensor.Name,
                 _tensor.Kind,
-                _tensor.Data is TensorDataSlice slice ? slice.DataType : _tensor.Descriptor.DataType,
+                TensorMetadataMetrics.GetEffectiveDataType(_tensor),
                 _tensor.Descriptor.Shape?.ToDisplayString() ?? "[]",
                 byteLength,
                 isComputed,
@@ -495,12 +550,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
         }
 
         private void ByteLengthOf(out long byteLength) =>
-            byteLength = _tensor.Data switch
-            {
-                TensorDataSlice slice => slice.ByteLength,
-                ExternalTensorDataReference external => external.Length ?? 0,
-                _ => 0,
-            };
+            byteLength = TensorMetadataMetrics.GetPayloadByteLength(_tensor);
 
         private long ElementCountForReport() => TotalElements > 0 ? TotalElements : TryGetStaticElementCount(_tensor.Descriptor.Shape) ?? 0;
 
@@ -530,7 +580,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
                 return;
             }
 
-            if (!ElementDecoder.TryGetKind(slice.DataType, out ElementKind kind))
+            if (!TensorElementDecoder.TryGetKind(slice.DataType, out TensorElementKind kind))
             {
                 AddDiagnostic(AnalysisSeverity.Warning, "UNSUPPORTED_DTYPE", $"Element type '{slice.DataType}' is not supported for statistics.");
                 return;
@@ -539,8 +589,8 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
             Slice = slice;
             Kind = kind;
             IsVarint = slice.Encoding == TensorDataEncoding.VarintPacked;
-            int bits = ElementDecoder.GetBitsPerElement(kind);
-            long? shapeCount = TryGetStaticElementCount(_tensor.Descriptor.Shape);
+            int bits = TensorElementDecoder.GetBitsPerElement(kind);
+            long? shapeCount = TensorElementDecoder.TryGetStaticElementCount(_tensor.Descriptor.Shape);
 
             int elementBytes = Math.Max(1, bits / 8);
             BlockBytes = Math.Max(elementBytes, options.ChunkBytes / elementBytes * elementBytes);
@@ -550,8 +600,10 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
                 TotalElements = shapeCount ?? -1;
                 PayloadBytes = slice.ByteLength;
                 BlockBytes = options.ChunkBytes;
-                MaxElementsPerBlock = BlockBytes;
-                ElementsPerBlock = BlockBytes;
+                MaxElementsPerBlock = kind is TensorElementKind.Int4 or TensorElementKind.UInt4
+                    ? BlockBytes * 2
+                    : BlockBytes;
+                ElementsPerBlock = MaxElementsPerBlock;
                 BytesToRead = slice.ByteLength;
                 if (options.SampleBudgetElements is not null)
                 {
@@ -632,25 +684,7 @@ public sealed class WeightStatisticsAnalyzer : IModelAnalyzer<WeightStatisticsOp
         private void AddDiagnostic(AnalysisSeverity severity, string code, string message) =>
             _diagnostics.Add(new AnalysisDiagnostic(severity, code, message, _tensor.Name));
 
-        private static long? TryGetStaticElementCount(TensorShape? shape)
-        {
-            if (shape is null)
-            {
-                return null;
-            }
-
-            long count = 1;
-            foreach (TensorDimension dimension in shape.Dimensions)
-            {
-                if (dimension is not TensorDimension.Fixed fixedDimension || fixedDimension.Value < 0)
-                {
-                    return null;
-                }
-
-                count = checked(count * fixedDimension.Value);
-            }
-
-            return count;
-        }
+        private static long? TryGetStaticElementCount(TensorShape? shape) =>
+            TensorElementDecoder.TryGetStaticElementCount(shape);
     }
 }
