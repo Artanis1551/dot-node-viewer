@@ -100,6 +100,41 @@ public sealed class SubgraphSearchAndNavigationTests
     }
 
     [Test]
+    public async Task Search_RanksExactAndNameMatchesAheadOfWeakerMatchesRegardlessOfGraphOrder()
+    {
+        TensorDescriptor fp32 = new(DataType.Float32, TensorShape.Scalar);
+        TensorEdge reluTensor = new("relu_out", fp32, TensorKind.Activation);
+
+        static GraphNode MakeNode(string name, string op, TensorEdge? output = null) => new(
+            name,
+            new OperatorInfo(op, OperatorCategory.Layer),
+            Inputs: [],
+            Outputs: output is null ? [] : [new NodePort("Y", [output])],
+            Attributes: []);
+
+        Subgraph root = new(
+            "ranked",
+            Nodes:
+            [
+                MakeNode("conv_relu_fused", "Fused"),
+                MakeNode("plain", "Other", reluTensor),
+                MakeNode("x", "Relu"),
+                MakeNode("relu", "Op"),
+            ],
+            Tensors: [reluTensor],
+            Inputs: [],
+            Outputs: []);
+
+        IReadOnlyList<SubgraphSearchMatch> ranked = GraphIndex.Search(root, "relu");
+        string?[] names = [.. ranked.Select(m => m.Node?.Name)];
+        await Assert.That(names.SequenceEqual(["relu", "x", "conv_relu_fused", "plain"])).IsTrue();
+
+        IReadOnlyList<SubgraphSearchMatch> top = GraphIndex.Search(root, "relu", maxResults: 1);
+        await Assert.That(top.Count).IsEqualTo(1);
+        await Assert.That(top[0].Node?.Name).IsEqualTo("relu");
+    }
+
+    [Test]
     public async Task ChildSubgraphs_EnumeratesGraphAndGraphListAttributes()
     {
         Subgraph root = CreateSampleSubgraph(out Subgraph thenBranch, out Subgraph elseBranch, out Subgraph loopBody);

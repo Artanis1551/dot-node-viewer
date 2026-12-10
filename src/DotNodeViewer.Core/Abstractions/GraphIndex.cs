@@ -219,7 +219,7 @@ public sealed class GraphIndex
     /// </summary>
     /// <param name="query">The case-insensitive substring query.</param>
     /// <param name="maxResults">The maximum number of matches to return.</param>
-    /// <returns>An ordered list of <see cref="SubgraphSearchMatch"/> entries.</returns>
+    /// <returns>Matches ranked by relevance; see <see cref="Search(Subgraph, string, int)"/>.</returns>
     public IReadOnlyList<SubgraphSearchMatch> Search(string query, int maxResults = 50) =>
         Search(Subgraph, query, maxResults);
 
@@ -229,7 +229,11 @@ public sealed class GraphIndex
     /// <param name="subgraph">The subgraph to search.</param>
     /// <param name="query">The case-insensitive substring query.</param>
     /// <param name="maxResults">The maximum number of matches to return.</param>
-    /// <returns>An ordered list of <see cref="SubgraphSearchMatch"/> entries.</returns>
+    /// <returns>
+    /// Matches ranked by relevance: exact node name, exact operator type, node-name substring, operator-type substring, operator category,
+    /// then tensor and boundary-port matches. Ties keep graph order. At most one match is reported per node, and only
+    /// <paramref name="subgraph"/> itself is searched (nested child subgraphs are not).
+    /// </returns>
     public static IReadOnlyList<SubgraphSearchMatch> Search(Subgraph subgraph, string query, int maxResults = 50)
     {
         ArgumentNullException.ThrowIfNull(subgraph);
@@ -242,7 +246,7 @@ public sealed class GraphIndex
         string q = query.Trim();
         List<SubgraphSearchMatch> matches = [];
 
-        for (int i = 0; i < subgraph.Nodes.Count && matches.Count < maxResults; i++)
+        for (int i = 0; i < subgraph.Nodes.Count; i++)
         {
             GraphNode node = subgraph.Nodes[i];
             if (TryMatchNode(node, q) is { } nodeMatch)
@@ -251,10 +255,29 @@ public sealed class GraphIndex
             }
         }
 
-        MatchBoundaryPorts(subgraph.Inputs, isGraphInput: true, q, maxResults, matches);
-        MatchBoundaryPorts(subgraph.Outputs, isGraphInput: false, q, maxResults, matches);
+        MatchBoundaryPorts(subgraph.Inputs, isGraphInput: true, q, matches);
+        MatchBoundaryPorts(subgraph.Outputs, isGraphInput: false, q, matches);
 
-        return matches;
+        // OrderBy is stable, so ties keep graph order: nodes first, then boundary inputs, then boundary outputs.
+        List<SubgraphSearchMatch> ranked = [.. matches.OrderBy(m => GetMatchRank(m, q))];
+        if (ranked.Count > maxResults)
+        {
+            ranked.RemoveRange(maxResults, ranked.Count - maxResults);
+        }
+
+        return ranked;
+    }
+
+    private static int GetMatchRank(SubgraphSearchMatch match, string query)
+    {
+        bool exact = string.Equals(match.MatchedText, query, StringComparison.OrdinalIgnoreCase);
+        return match.Kind switch
+        {
+            SubgraphSearchMatchKind.NodeName => exact ? 0 : 2,
+            SubgraphSearchMatchKind.OperatorType => exact ? 1 : 3,
+            SubgraphSearchMatchKind.OperatorCategory => 4,
+            _ => 5,
+        };
     }
 
     /// <summary>
@@ -383,10 +406,9 @@ public sealed class GraphIndex
         IReadOnlyList<GraphPort> ports,
         bool isGraphInput,
         string query,
-        int maxResults,
         List<SubgraphSearchMatch> matches)
     {
-        for (int i = 0; i < ports.Count && matches.Count < maxResults; i++)
+        for (int i = 0; i < ports.Count; i++)
         {
             GraphPort port = ports[i];
             if (!string.IsNullOrEmpty(port.Name) && port.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
