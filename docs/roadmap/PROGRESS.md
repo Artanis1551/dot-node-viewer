@@ -1137,11 +1137,13 @@ Every stage agent MUST read this file before starting work and append a completi
   - **#65 — Layout-Free `Subgraph` Search & Child-Subgraph Navigation (`DotNodeViewer.Core.Abstractions`):**
     - Added `SubgraphSearchMatch`, `SubgraphSearchMatchKind`, `ChildSubgraphReference`, `GraphIndex.Search(...)`, `GraphIndex.GetChildSubgraphs(...)`, and `GraphIndex.GetAllChildSubgraphs()`.
     - Refactored `SearchPanelViewModel.PerformSearch` to delegate to `GraphIndex.Search` and updated `PropertiesPanelView.axaml` / `MainWindowViewModel` so both single `AttributeValue.Graph` and multi-branch `AttributeValue.GraphList` attributes render individual drill-down buttons.
+    - Review follow-up: `GraphIndex.Search` ranks results (exact node name, exact operator, name substring, operator substring, category, then tensor/boundary-port matches; ties keep graph order) and applies `maxResults` after ranking; it searches only the given subgraph, not nested child subgraphs.
   - **#62 — Bounded `TensorValueReader` & Unified Decoding (`DotNodeViewer.Core` + `Analysis` + `App`):**
     - Promoted `ElementDecoder` from `DotNodeViewer.Analysis` to public `TensorElementDecoder` in `DotNodeViewer.Core.Abstractions` (including ONNX 2-nibble `VarintPacked` `Int4`/`UInt4` unpacking and per-tensor/per-channel `AffineQuantization` via `QuantizedDimension`).
     - Added `TensorValueReader`, `TensorValues`, `TensorValueReadOptions`, and `TensorValueReadStatus` with bounded element-count truncation (`maxElements`), `ExternalTensorDataReference` resolver support, and explicit `CompressedWeights` / `BlockQuantized` statuses.
     - Added `WeightStatisticsAnalyzer.AnalyzeTensorAsync` in `DotNodeViewer.Analysis`.
     - Refactored `TensorInspectorViewModel` (~500 lines removed) to use `TensorValueReader` for bounded previews + per-channel dequantization and `WeightStatisticsAnalyzer` for streaming full-tensor stats (`StdDev`, `HealthFlags`, exact/sampled header), with a sandboxed sibling-shard resolver in `MainWindowViewModel` and upgraded Weight Inspector UI in `PropertiesPanelView.axaml`.
+    - Review follow-ups: `TensorValues.DiagnosticMessage` is set (and shown as a notice in the inspector) when a payload holds fewer elements than the declared shape; the statistics header labels quantized tensors as "Stored Values (Not Dequantized)"; [ADR 0014](../adr/0014-core-tensor-value-reading-and-ir-formatting.md) records the Core decoding/formatting additions and the amendment to the ADR 0010 split.
   - **#64 — Zero-I/O `ModelSummary` & `SubgraphSummary` (`DotNodeViewer.Analysis.Summary` + `App`):**
     - Added `SubgraphSummary.Compute(Subgraph)`, `ModelSummary.Compute(ModelGraph)`, and shared `TensorMetadataMetrics` so topology-only parameter/byte counts match `ModelWeightReport`.
     - Registered `ModelSummary`, `SubgraphSummary`, and `OperatorCategory` in `AnalysisJsonContext`.
@@ -1150,10 +1152,10 @@ Every stage agent MUST read this file before starting work and append a completi
   - Updated [`README.md`](../../README.md), [`docs/site/articles/library/unified-graph-ir.md`](../site/articles/library/unified-graph-ir.md), [`docs/site/articles/analysis/weight-statistics.md`](../site/articles/analysis/weight-statistics.md), [`docs/site/articles/visualizer/user-guide.md`](../site/articles/visualizer/user-guide.md), and [`docs/site/articles/toc.yml`](../site/articles/toc.yml), and added [`docs/site/articles/analysis/model-summary.md`](../site/articles/analysis/model-summary.md).
 - **New ADRs Recorded:**
   - [`docs/adr/0013-model-format-file-extensions.md`](../adr/0013-model-format-file-extensions.md)
-- **Deviations & Known Limitations:**
+  - [`docs/adr/0014-core-tensor-value-reading-and-ir-formatting.md`](../adr/0014-core-tensor-value-reading-and-ir-formatting.md) & Known Limitations:**
   - Live desktop screenshot capture via `computer_use` was skipped because the `computer_use` MCP tool is not configured in this environment; all new/modified views (`MainView`, `PropertiesPanelView` Model Summary card, `GraphList` drill-down buttons, and Weight Inspector) are verified via headless Avalonia tests in `DotNodeViewer.App.Tests`.
   - Local `global.json` pins `.NET 8.0.100` while this environment has `.NET 10.0.113` installed; solution build and test binaries ran against `net8.0` targets via the installed SDK with `DOTNET_ROLL_FORWARD=LatestMajor`.
-- **Test Count:** 400 passed in local verification (`DotNodeViewer.Core.Tests`: 263, `DotNodeViewer.Layout.Tests`: 29, `DotNodeViewer.Analysis.Tests`: 23, `DotNodeViewer.App.Tests`: 85), 0 failed, 0 skipped.
+- **Test Count:** 404 passed in local verification (`DotNodeViewer.Core.Tests`: 265, `DotNodeViewer.Layout.Tests`: 29, `DotNodeViewer.Analysis.Tests`: 24, `DotNodeViewer.App.Tests`: 86), 0 failed, 0 skipped.
 - **Verification Commands Run:**
   - `dotnet restore dot-node-viewer.sln` (offline local cache)
   - `dotnet build dot-node-viewer.sln -c Release --no-restore` (0 warnings, 0 errors)

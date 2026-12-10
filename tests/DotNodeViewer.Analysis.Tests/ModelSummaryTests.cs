@@ -96,6 +96,64 @@ public sealed class ModelSummaryTests
     }
 
     [Test]
+    public async Task Compute_MultiSubgraphModel_AggregatesPerSubgraphTotalsAndFlags()
+    {
+        static TensorEdge Weight(string name, DataType type, TensorShape shape, long offset, long length, QuantizationInfo? quant = null, TensorKind kind = TensorKind.Initializer) =>
+            new(name, new TensorDescriptor(type, shape, quant), kind, new TensorDataSlice(offset, length, type));
+
+        static GraphNode Node(string name, string op, OperatorCategory category) =>
+            new(name, new OperatorInfo(op, category), Inputs: [], Outputs: [], Attributes: []);
+
+        TensorEdge w1 = Weight("w1", DataType.Float32, new TensorShape([new TensorDimension.Fixed(2), new TensorDimension.Fixed(2)]), 0, 16);
+        TensorEdge dynamicActivation = new(
+            "act",
+            new TensorDescriptor(DataType.Float32, new TensorShape([TensorDimension.Dynamic.Instance, new TensorDimension.Fixed(2)])),
+            TensorKind.Activation);
+        TensorEdge w2 = Weight(
+            "w2",
+            DataType.Int8,
+            new TensorShape([new TensorDimension.Fixed(4)]),
+            16,
+            4,
+            new AffineQuantization([0.5f], [0]));
+        TensorEdge w3 = Weight("w3", DataType.Float32, new TensorShape([new TensorDimension.Fixed(3)]), 20, 12, kind: TensorKind.Constant);
+
+        Subgraph main = new("main", [Node("conv", "Conv", OperatorCategory.Layer)], [w1, dynamicActivation], [], []);
+        Subgraph branch = new(
+            "branch",
+            [Node("relu", "Relu", OperatorCategory.Activation), Node("gemm", "Gemm", OperatorCategory.Layer)],
+            [w2, w3],
+            [],
+            []);
+        ModelGraph graph = new(new ModelFormatInfo(ModelFormatId.Onnx, "ONNX"), "test", [main, branch], new Dictionary<string, string>(), []);
+
+        ModelSummary summary = ModelSummary.Compute(graph);
+
+        await Assert.That(summary.SubgraphCount).IsEqualTo(2);
+        await Assert.That(summary.TotalNodeCount).IsEqualTo(3);
+        await Assert.That(summary.TotalTensorCount).IsEqualTo(4);
+        await Assert.That(summary.WeightTensorCount).IsEqualTo(3);
+        await Assert.That(summary.ParameterCount).IsEqualTo(11);
+        await Assert.That(summary.TotalWeightBytes).IsEqualTo(32);
+        await Assert.That(summary.BytesByDataType["Float32"]).IsEqualTo(28);
+        await Assert.That(summary.BytesByDataType["Int8"]).IsEqualTo(4);
+        await Assert.That(summary.OperatorCategoryCounts[OperatorCategory.Layer]).IsEqualTo(2);
+        await Assert.That(summary.OperatorCategoryCounts[OperatorCategory.Activation]).IsEqualTo(1);
+        await Assert.That(summary.HasDynamicShapes).IsTrue();
+        await Assert.That(summary.IsQuantized).IsTrue();
+        await Assert.That(summary.QuantizedTensorCount).IsEqualTo(1);
+        await Assert.That(summary.HasBlockQuantization).IsFalse();
+
+        await Assert.That(summary.Subgraphs[0].HasDynamicShapes).IsTrue();
+        await Assert.That(summary.Subgraphs[0].IsQuantized).IsFalse();
+        await Assert.That(summary.Subgraphs[0].ParameterCount).IsEqualTo(4);
+        await Assert.That(summary.Subgraphs[1].HasDynamicShapes).IsFalse();
+        await Assert.That(summary.Subgraphs[1].IsQuantized).IsTrue();
+        await Assert.That(summary.Subgraphs[1].ParameterCount).IsEqualTo(7);
+        await Assert.That(summary.Subgraphs[1].TotalWeightBytes).IsEqualTo(16);
+    }
+
+    [Test]
     public async Task SerializeSubgraphSummary_ProducesValidAotJson()
     {
         Subgraph sub = new("main", [], [], [], []);
