@@ -104,6 +104,7 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
     private bool _isEncodedPayload;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusNotice))]
     private string? _statusNotice;
 
     [ObservableProperty]
@@ -199,6 +200,11 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
     public bool HasHealthFlags => HealthFlags.Count > 0;
 
     /// <summary>
+    /// Gets a value indicating whether a payload notice (encoded, unsupported, or short payload) should be shown.
+    /// </summary>
+    public bool HasStatusNotice => !string.IsNullOrEmpty(StatusNotice);
+
+    /// <summary>
     /// Loads and decodes tensor preview values and streaming weight statistics on demand.
     /// </summary>
     /// <param name="tensor">The target <see cref="TensorEdge"/> to inspect.</param>
@@ -269,6 +275,7 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
                     return;
 
                 case TensorValueReadStatus.Success:
+                    StatusNotice = preview.DiagnosticMessage;
                     PopulatePreview(tensor, preview);
                     await PopulateStatisticsAsync(tensor, stream, readOptions, cancellationToken).ConfigureAwait(true);
                     return;
@@ -438,6 +445,11 @@ public sealed partial class TensorInspectorViewModel : ObservableObject
         StatisticsHeaderText = stats.IsExact
             ? "Weight Statistics (Full Tensor)"
             : string.Create(CultureInfo.InvariantCulture, $"Weight Statistics (Sampled {stats.SampledCount:N0} of {stats.ElementCount:N0})");
+
+        if (tensor.Descriptor.Quantization is AffineQuantization)
+        {
+            StatisticsHeaderText += " · Stored Values (Not Dequantized)";
+        }
 
         MinValue = stats.Min;
         MaxValue = stats.Max;

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using DotNodeViewer.Core.Ir;
 
 namespace DotNodeViewer.Core.Abstractions;
@@ -90,7 +91,7 @@ public sealed record TensorValueReadOptions
 /// <param name="Values">The decoded stored values in row-major storage order (up to <c>maxElements</c>).</param>
 /// <param name="DequantizedValues">The affine-dequantized floating-point values when the tensor carries <see cref="AffineQuantization"/>; otherwise, <see langword="null"/>.</param>
 /// <param name="IsTruncated"><see langword="true"/> if the tensor contains more elements than were returned in <paramref name="Values"/>.</param>
-/// <param name="DiagnosticMessage">An optional human-readable explanation when <paramref name="Status"/> is not <see cref="TensorValueReadStatus.Success"/>.</param>
+/// <param name="DiagnosticMessage">An optional human-readable explanation. Set when <paramref name="Status"/> is not <see cref="TensorValueReadStatus.Success"/>, and also for a successful read whose payload is shorter than the declared tensor shape (in which case <paramref name="TotalElementCount"/> reports the elements actually present).</param>
 public sealed record TensorValues(
     TensorValueReadStatus Status,
     DataType DataType,
@@ -356,6 +357,11 @@ public static class TensorValueReader
         int elementBytes = Math.Max(1, bits / 8);
         long fromBytes = bits == 4 ? slice.ByteLength * 2 : slice.ByteLength / elementBytes;
         long totalElements = shapeCount is long sc && sc <= fromBytes ? sc : fromBytes;
+        string? shortPayloadMessage = shapeCount is long declared && declared > fromBytes
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"Payload holds only {fromBytes:N0} elements but the tensor shape declares {declared:N0}; the remaining elements are not available.")
+            : null;
 
         int toRead = (int)Math.Min(maxElements, totalElements);
         bool isTruncated = totalElements > toRead;
@@ -369,7 +375,8 @@ public static class TensorValueReader
                 TotalElementCount: totalElements,
                 Values: [],
                 DequantizedValues: emptyDequant,
-                IsTruncated: isTruncated);
+                IsTruncated: isTruncated,
+                DiagnosticMessage: shortPayloadMessage);
         }
 
         long bytesNeeded = bits == 4 ? (toRead + 1L) / 2L : (long)toRead * elementBytes;
@@ -421,7 +428,8 @@ public static class TensorValueReader
             TotalElementCount: totalElements,
             Values: values,
             DequantizedValues: dequantized,
-            IsTruncated: isTruncated);
+            IsTruncated: isTruncated,
+            DiagnosticMessage: shortPayloadMessage);
     }
 
     private static async ValueTask<TensorValues> ReadVarintValuesAsync(

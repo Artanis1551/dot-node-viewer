@@ -131,6 +131,28 @@ public sealed class TensorInspectorViewModelTests
     }
 
     [Test]
+    public async Task InspectAsync_QuantizedTensor_LabelsStatisticsAsStoredValuesAndShowsShortPayloadNotice()
+    {
+        // Shape declares 6 Int8 elements, payload holds 4.
+        byte[] streamBytes = [0xF6, 0x00, 0x0A, 0x14];
+        using ByteCountingStream stream = new(streamBytes);
+
+        AffineQuantization affine = new([0.5f], [0]);
+        TensorDataSlice slice = new(StreamOffset: 0, ByteLength: 4, DataType: DataType.Int8);
+        TensorDescriptor desc = new(DataType.Int8, new TensorShape([new TensorDimension.Fixed(6)]), Quantization: affine);
+        TensorEdge tensor = new("quant_w", desc, TensorKind.Initializer, Data: slice);
+
+        TensorInspectorViewModel vm = new();
+        await vm.InspectAsync(tensor, stream);
+
+        await Assert.That(vm.HasStatistics).IsTrue();
+        await Assert.That(vm.StatisticsHeaderText.Contains("Stored Values", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(vm.HasStatusNotice).IsTrue();
+        await Assert.That(vm.StatusNotice!.Contains("declares 6", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(vm.IsEncodedPayload).IsFalse();
+    }
+
+    [Test]
     public async Task InspectAsync_DecodesAffineQuantization_ComputesDequantizedValues()
     {
         // 4 INT8 quantized bytes: [-10, 0, 10, 20]

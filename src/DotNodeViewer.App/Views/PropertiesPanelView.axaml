@@ -180,8 +180,8 @@
             </StackPanel>
           </Border>
 
-          <!-- Encoded / Unsupported Payload Notice -->
-          <Border IsVisible="{Binding IsEncodedPayload}"
+          <!-- Encoded / Unsupported / Short Payload Notice -->
+          <Border IsVisible="{Binding HasStatusNotice}"
                   Background="{DynamicResource ShellSurfaceBaseBrush}"
                   BorderBrush="{DynamicResource ShellBorderMutedBrush}"
                   BorderThickness="1"
