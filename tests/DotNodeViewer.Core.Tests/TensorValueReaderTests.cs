@@ -72,6 +72,40 @@ public sealed class TensorValueReaderTests
     }
 
     [Test]
+    public async Task ReadAsync_PayloadShorterThanShape_ReportsDiagnosticWithActualElementCount()
+    {
+        // Shape declares 8 Float32 elements but the slice only holds 5.
+        byte[] bytes = new byte[5 * 4];
+        for (int i = 0; i < 5; i++)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(i * 4, 4), i);
+        }
+
+        using MemoryStream stream = new(bytes);
+        TensorEdge tensor = new(
+            "short",
+            new TensorDescriptor(DataType.Float32, new TensorShape([new TensorDimension.Fixed(8)])),
+            TensorKind.Initializer,
+            new TensorDataSlice(0, bytes.Length, DataType.Float32));
+
+        TensorValues result = await TensorValueReader.ReadAsync(stream, tensor, maxElements: 100);
+
+        await Assert.That(result.IsSuccess).IsTrue();
+        await Assert.That(result.Values.Count).IsEqualTo(5);
+        await Assert.That(result.TotalElementCount).IsEqualTo(5);
+        await Assert.That(result.IsTruncated).IsFalse();
+        await Assert.That(result.DiagnosticMessage).IsNotNull();
+        await Assert.That(result.DiagnosticMessage!.Contains("declares 8", StringComparison.Ordinal)).IsTrue();
+
+        TensorEdge complete = tensor with
+        {
+            Descriptor = new TensorDescriptor(DataType.Float32, new TensorShape([new TensorDimension.Fixed(5)])),
+        };
+        TensorValues ok = await TensorValueReader.ReadAsync(stream, complete, maxElements: 100);
+        await Assert.That(ok.DiagnosticMessage).IsNull();
+    }
+
+    [Test]
     public async Task ReadAsync_TruncatesByMaxElements_ReadsOnlyRequiredBytes()
     {
         // 1000 Float32 elements (4000 bytes), request maxElements = 10 -> reads only 40 bytes.
