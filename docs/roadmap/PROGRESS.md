@@ -1162,3 +1162,26 @@ Every stage agent MUST read this file before starting work and append a completi
   - `dotnet publish tools/DotNodeViewer.Cli/DotNodeViewer.Cli.csproj -c Release -r linux-x64 -p:PublishAot=true` (0 warnings, 0 errors; native binary `--help` verified)
   - All 4 TUnit test binaries (`DotNodeViewer.Core.Tests`, `DotNodeViewer.Layout.Tests`, `DotNodeViewer.Analysis.Tests`, `DotNodeViewer.App.Tests`)
 
+
+### Keras Activation Shape Inference & Shared `ShapeMath` (#76)
+- **Branch:** `feature/keras-shape-propagation` (off `main` at `58a1cf4`)
+- **Issues:** Closes [#76](https://github.com/Artanis1551/dot-node-viewer/issues/76). Follow-ups filed: [#73](https://github.com/Artanis1551/dot-node-viewer/issues/73) (optimizer state listed as weights), [#74](https://github.com/Artanis1551/dot-node-viewer/issues/74) (other formats / public API), [#75](https://github.com/Artanis1551/dot-node-viewer/issues/75) (flaky allocation test).
+- **What Was Built:**
+  - **Bug fixed:** every Keras layer output except `InputLayer` was reported as the rank-0 `TensorShape.Scalar`, contradicting the IR contract (`Shape == null` is unknown, `Scalar` is rank 0). Unknown shapes are now `null`.
+  - **`DotNodeViewer.Core.Shapes.ShapeMath` (`internal`):** format-independent arithmetic for convolution, pooling and transposed-convolution output lengths (`valid`/`same`, dilation), NumPy broadcasting, concatenation, reshape with `-1`, axis helpers, and dynamic-dimension propagation. Internal on purpose, so the frozen public Core surface is unchanged (no ADR required); see #74 for exposing it.
+  - **`KerasShapeInference` (`internal`):** per-layer rules for convolution, pooling, global pooling, `Dense`, `Flatten`, `Reshape`, `Permute`, `RepeatVector`, `Embedding`, `LSTM`/`GRU`/`SimpleRNN`, `Bidirectional`, `TimeDistributed`, padding/upsampling, merge layers, and shape-preserving layers.
+  - **`KerasFormatReader`:** infers each layer's output shape, recovers from the shape a layer recorded for itself (`batch_input_shape`, or Keras 3 `build_config.input_shape` stored on the layer entry, including the list form for multi-input layers), and emits one Info `DNV_KERAS_SHAPE_UNSUPPORTED` diagnostic per unsupported layer class.
+- **Ground Truth (not self-referential):** `tools/model-gen/tf/gen_keras_shapes.py` (pinned `tensorflow-cpu==2.18.0`, `keras==3.8.0`) records Keras's own `layer.output.shape` as `primarySubgraph.layerOutputShapes` in the three existing Keras `*.truth.json` files (model binaries not regenerated) and generates `shape_zoo_cnn`, `shape_zoo_dynamic` and `shape_zoo_sequence` fixtures (all under 256 KB) with truth files. Golden `*.expected.json` changes are limited to the output shape (`[]` becoming the Keras-reported shape) and were each checked against the Keras value.
+- **Tests:** `ShapeMathTests` (hand-computed values) and `KerasShapeInferenceTests` (every layer of six fixtures against Keras truth, unsupported-layer diagnostics, dynamic dimensions, legacy `batch_input_shape` seeding, `build_config` recovery). Both are added to the CI filters (`ci.yml`, `tools/ci/run-model-tests.sh`). Three `shape_zoo_*` manifest entries added.
+- **`README.md` & `docs/site/` Updates:** Added "Activation Shape Inference" to [`docs/site/articles/formats/keras.md`](../site/articles/formats/keras.md), clarified unknown vs scalar in [`docs/site/articles/library/unified-graph-ir.md`](../site/articles/library/unified-graph-ir.md), and updated the Keras row in [`README.md`](../../README.md). `docfx metadata` and `docfx build --warningsAsErrors` pass with 0 warnings.
+- **Deviations & Known Limitations:**
+  - Hosts that treated Keras activation tensors as rank-0 now receive `null` shapes where inference is unavailable (for example `Cropping1D`, `Resizing`, `MultiHeadAttention`, custom layers), and real shapes elsewhere.
+  - `IrFormatting.FormatShape(null)` still renders `"[]"`; tracked in #74.
+  - The optimizer-state weights issue reported with this work is not fixed here (#73).
+  - The ONNX `MobileNetV2_ParseAllocationBudget` test failed intermittently in full-solution runs and passed alone every time (#75).
+- **Test Count:** 433 passed (`DotNodeViewer.Core.Tests`: 294, `DotNodeViewer.Layout.Tests`: 29, `DotNodeViewer.Analysis.Tests`: 24, `DotNodeViewer.App.Tests`: 86), 0 failed on the final run.
+- **Verification Commands Run:**
+  - `dotnet build dot-node-viewer.sln -c Release` (0 warnings, 0 errors)
+  - `dotnet test dot-node-viewer.sln -c Release`
+  - `tools/model-gen/tf/.venv/Scripts/python tools/model-gen/tf/gen_keras_shapes.py`
+  - `dotnet tool run docfx metadata docs/site/docfx.json --warningsAsErrors` and `dotnet tool run docfx build docs/site/docfx.json --warningsAsErrors`

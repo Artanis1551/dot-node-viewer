@@ -70,6 +70,22 @@ Keras models encompass two primary serialization formats:
   - In Keras 2: Matches by hierarchical group paths (e.g., `model_weights/dense_1/...`).
 - Binds datasets as `TensorKind.Initializer` ports (`kernel`, `bias`, `gamma`, `beta`, `moving_mean`, `moving_variance`) with lazy `TensorDataSlice` references.
 
+### Activation Shape Inference
+
+Keras files store a shape only for input layers (`batch_shape` / `batch_input_shape`). `KerasFormatReader` infers every other layer's output shape from the layer configuration (`units`, `filters`, `kernel_size`, `strides`, `padding`, `dilation_rate`, `data_format`, `target_shape`, `axis`, ...) and the shapes of the layer's inputs, using the shared `ShapeMath` helpers in `DotNodeViewer.Core.Shapes`.
+
+- **Unknown is `null`, never rank 0.** A shape that cannot be determined is reported as `TensorDescriptor.Shape == null`, as defined by the [Unified Graph IR](../library/unified-graph-ir.md). A dimension that depends on a dynamic input (Keras `None`) is `TensorDimension.Dynamic`.
+- **Supported layers:**
+  - Convolution: `Conv1D/2D/3D`, `Conv1D/2D/3DTranspose`, `SeparableConv1D/2D`, `DepthwiseConv1D/2D` (`valid`, `same`, `causal`, dilation, `channels_first`/`channels_last`).
+  - Pooling: `MaxPooling1D/2D/3D`, `AveragePooling1D/2D/3D`, `GlobalAveragePooling1D/2D/3D`, `GlobalMaxPooling1D/2D/3D` (including `keepdims`).
+  - Dense and reshaping: `Dense` (rank 2 and higher), `Flatten`, `Reshape` (with `-1`), `Permute`, `RepeatVector`, `ZeroPadding1D/2D`, `UpSampling1D/2D`.
+  - Sequence: `Embedding`, `LSTM`, `GRU`, `SimpleRNN` (`return_sequences`), `Bidirectional` (`merge_mode`), `TimeDistributed`.
+  - Merging: `Add`, `Subtract`, `Multiply`, `Average`, `Maximum`, `Minimum` (NumPy broadcasting) and `Concatenate`.
+  - Shape-preserving: activations, `Dropout` variants, `BatchNormalization`, `LayerNormalization`, `GroupNormalization`, `Rescaling`, `Normalization`, `Masking`, and similar.
+- **Unsupported layers** (for example `Cropping1D`, `Resizing`, `MultiHeadAttention`, custom layers) get an unknown output shape and one informational `ParseDiagnostic(Code: "DNV_KERAS_SHAPE_UNSUPPORTED")` per layer class. Layers with `return_state=True` or multiple outputs are also left unknown.
+- **Recovery after an unknown shape.** When an upstream shape is unknown, the reader uses the input shape the layer recorded for itself: `batch_input_shape` on the first layer of a legacy `Sequential` model, or `build_config.input_shape` (Keras 3, stored next to `config`; a list of shapes for multi-input layers). Shapes therefore resume after an unsupported layer whenever the file recorded them.
+- **Verification.** `tools/model-gen/tf/gen_keras_shapes.py` asks Keras itself for each layer's output shape and writes it to `layerOutputShapes` in the `*.truth.json` files. `KerasShapeInferenceTests` compares every layer of the committed fixtures, including the `shape_zoo_*` models that cover each rule, against that ground truth.
+
 ### Weights-Only Checkpoint Fallback
 
 When an HDF5 file contains weight groups without `model_config`:

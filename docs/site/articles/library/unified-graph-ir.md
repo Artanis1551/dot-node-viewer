@@ -113,7 +113,7 @@ classDiagram
   - `Kind` (`TensorKind`): Distinguishes runtime activations (`Activation`, `GraphInput`, `GraphOutput`) from static weights (`Initializer`, `Constant`) so downstream visualizers can collapse initializers into compact node parameter rows.
   - `Data` (`TensorDataSource?`): Optional lazy weight reference.
 - **`TensorShape` and `TensorDimension`**:
-  - `TensorDescriptor.Shape == null` indicates an **unranked** tensor.
+  - `TensorDescriptor.Shape == null` indicates an **unranked or unknown** tensor, for example an activation whose shape the file does not store and the reader cannot infer (see [Keras shape inference](../formats/keras.md#activation-shape-inference)). Readers never use a rank-0 shape as a placeholder for "unknown".
   - `TensorDescriptor.Shape` with `Dimensions.Count == 0` (`TensorShape.Scalar`) indicates a **rank-0 scalar** tensor.
   - Each axis is a closed `TensorDimension` union case:
     - `TensorDimension.Fixed(long Value)` — static dimension (e.g., `224`).

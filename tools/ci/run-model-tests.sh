@@ -46,7 +46,7 @@ case "$FORMAT" in
     ;;
   keras)
     echo "=== Running Keras format integration tests ==="
-    dotnet test tests/DotNodeViewer.Core.Tests -c Release --no-build -- --output Detailed --treenode-filter "/*/*/KerasModelTests/*"
+    dotnet test tests/DotNodeViewer.Core.Tests -c Release --no-build -- --output Detailed --treenode-filter "/*/*/(KerasModelTests|KerasShapeInferenceTests)/*"
     echo "=== Running Keras manifest golden snapshot tests ==="
     dotnet test tests/DotNodeViewer.Core.Tests -c Release --no-build -- --output Detailed --treenode-filter "/*/*/ModelManifestTests/ParseRegisteredKerasModel*"
     ;;
