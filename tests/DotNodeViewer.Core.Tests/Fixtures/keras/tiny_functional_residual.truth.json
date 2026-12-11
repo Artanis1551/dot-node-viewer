@@ -61,6 +61,24 @@
         ],
         "byteLength": 32
       }
-    ]
+    ],
+    "layerOutputShapes": {
+      "input_1": [
+        "?",
+        8
+      ],
+      "dense_res1": [
+        "?",
+        8
+      ],
+      "dense_res2": [
+        "?",
+        8
+      ],
+      "add_skip": [
+        "?",
+        8
+      ]
+    }
   }
 }

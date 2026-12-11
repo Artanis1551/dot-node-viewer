@@ -1,0 +1,152 @@
+{
+  "modelId": "keras-shape_zoo_cnn",
+  "format": "Keras",
+  "modelType": "Functional",
+  "primarySubgraph": {
+    "name": "main",
+    "nodeCount": 24,
+    "layerOutputShapes": {
+      "image": [
+        "?",
+        32,
+        32,
+        3
+      ],
+      "conv_same": [
+        "?",
+        32,
+        32,
+        8
+      ],
+      "conv_stride2_valid": [
+        "?",
+        15,
+        15,
+        8
+      ],
+      "depthwise": [
+        "?",
+        15,
+        15,
+        16
+      ],
+      "separable": [
+        "?",
+        13,
+        13,
+        6
+      ],
+      "conv_dilated": [
+        "?",
+        9,
+        9,
+        4
+      ],
+      "bn": [
+        "?",
+        9,
+        9,
+        4
+      ],
+      "relu": [
+        "?",
+        9,
+        9,
+        4
+      ],
+      "maxpool": [
+        "?",
+        4,
+        4,
+        4
+      ],
+      "avgpool_same": [
+        "?",
+        2,
+        2,
+        4
+      ],
+      "zeropad": [
+        "?",
+        5,
+        5,
+        4
+      ],
+      "upsample": [
+        "?",
+        10,
+        10,
+        4
+      ],
+      "deconv_valid": [
+        "?",
+        21,
+        21,
+        5
+      ],
+      "conv_after_deconv_valid": [
+        "?",
+        21,
+        21,
+        5
+      ],
+      "deconv_same": [
+        "?",
+        20,
+        20,
+        5
+      ],
+      "resize_to_match": [
+        "?",
+        20,
+        20,
+        5
+      ],
+      "concat": [
+        "?",
+        20,
+        20,
+        10
+      ],
+      "add": [
+        "?",
+        20,
+        20,
+        5
+      ],
+      "gap_keepdims": [
+        "?",
+        1,
+        1,
+        10
+      ],
+      "flatten": [
+        "?",
+        2000
+      ],
+      "reshape": [
+        "?",
+        10
+      ],
+      "dense_flat": [
+        "?",
+        10
+      ],
+      "multiply": [
+        "?",
+        10
+      ],
+      "dropout": [
+        "?",
+        10
+      ],
+      "head": [
+        "?",
+        3
+      ]
+    }
+  },
+  "unsupportedShapeLayerClasses": [
+    "Resizing"
+  ]
+}

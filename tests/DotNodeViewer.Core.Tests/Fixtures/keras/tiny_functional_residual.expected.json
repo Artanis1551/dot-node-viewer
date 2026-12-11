@@ -23,7 +23,10 @@
       {
         "name": "add_skip:0",
         "dataType": "Float32",
-        "shape": []
+        "shape": [
+          "?",
+          "8"
+        ]
       }
     ],
     "sampleWeightSlice": {

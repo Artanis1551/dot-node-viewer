@@ -1,0 +1,58 @@
+{
+  "modelId": "keras-shape_zoo_cnn",
+  "format": "Keras (.keras/.h5)",
+  "subgraphCount": 1,
+  "primarySubgraph": {
+    "name": "main",
+    "nodeCount": 24,
+    "operatorHistogram": {
+      "Conv2D": 4,
+      "DepthwiseConv2D": 1,
+      "SeparableConv2D": 1,
+      "BatchNormalization": 1,
+      "ReLU": 1,
+      "MaxPooling2D": 1,
+      "AveragePooling2D": 1,
+      "ZeroPadding2D": 1,
+      "UpSampling2D": 1,
+      "Conv2DTranspose": 2,
+      "Resizing": 1,
+      "Concatenate": 1,
+      "Add": 1,
+      "GlobalAveragePooling2D": 1,
+      "Flatten": 1,
+      "Reshape": 1,
+      "Dense": 2,
+      "Multiply": 1,
+      "Dropout": 1
+    },
+    "inputs": [
+      {
+        "name": "image:0",
+        "dataType": "Float32",
+        "shape": [
+          "?",
+          "32",
+          "32",
+          "3"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "head:0",
+        "dataType": "Float32",
+        "shape": [
+          "?",
+          "3"
+        ]
+      }
+    ],
+    "sampleWeightSlice": {
+      "tensorName": "conv_same/kernel",
+      "dataType": "Float32",
+      "streamOffset": 31770,
+      "byteLength": 864
+    }
+  }
+}

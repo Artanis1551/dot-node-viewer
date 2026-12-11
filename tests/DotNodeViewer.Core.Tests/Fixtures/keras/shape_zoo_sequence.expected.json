@@ -1,0 +1,49 @@
+{
+  "modelId": "keras-shape_zoo_sequence",
+  "format": "Keras (.keras/.h5)",
+  "subgraphCount": 1,
+  "primarySubgraph": {
+    "name": "main",
+    "nodeCount": 15,
+    "operatorHistogram": {
+      "Embedding": 1,
+      "Conv1D": 2,
+      "MaxPooling1D": 1,
+      "LSTM": 1,
+      "Bidirectional": 1,
+      "TimeDistributed": 1,
+      "Dense": 3,
+      "Cropping1D": 1,
+      "Permute": 1,
+      "SimpleRNN": 1,
+      "RepeatVector": 1,
+      "Flatten": 1
+    },
+    "inputs": [
+      {
+        "name": "tokens:0",
+        "dataType": "Int32",
+        "shape": [
+          "?",
+          "40"
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "head:0",
+        "dataType": "Float32",
+        "shape": [
+          "?",
+          "2"
+        ]
+      }
+    ],
+    "sampleWeightSlice": {
+      "tensorName": "embed/kernel",
+      "dataType": "Float32",
+      "streamOffset": 27732,
+      "byteLength": 6400
+    }
+  }
+}

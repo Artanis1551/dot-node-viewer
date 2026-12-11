@@ -1,0 +1,90 @@
+{
+  "modelId": "keras-shape_zoo_sequence",
+  "format": "Keras",
+  "modelType": "Functional",
+  "primarySubgraph": {
+    "name": "main",
+    "nodeCount": 15,
+    "layerOutputShapes": {
+      "tokens": [
+        "?",
+        40
+      ],
+      "embed": [
+        "?",
+        40,
+        16
+      ],
+      "conv1d_causal": [
+        "?",
+        40,
+        8
+      ],
+      "conv1d_valid": [
+        "?",
+        19,
+        8
+      ],
+      "maxpool1d": [
+        "?",
+        9,
+        8
+      ],
+      "lstm_seq": [
+        "?",
+        9,
+        10
+      ],
+      "bigru_seq": [
+        "?",
+        9,
+        12
+      ],
+      "td_dense": [
+        "?",
+        9,
+        4
+      ],
+      "dense_rank3": [
+        "?",
+        9,
+        5
+      ],
+      "crop1d": [
+        "?",
+        7,
+        5
+      ],
+      "dense_after_crop": [
+        "?",
+        7,
+        7
+      ],
+      "permute": [
+        "?",
+        7,
+        7
+      ],
+      "rnn_last": [
+        "?",
+        9
+      ],
+      "repeat": [
+        "?",
+        3,
+        9
+      ],
+      "flatten": [
+        "?",
+        27
+      ],
+      "head": [
+        "?",
+        2
+      ]
+    }
+  },
+  "unsupportedShapeLayerClasses": [
+    "Cropping1D"
+  ]
+}

@@ -26,7 +26,10 @@
       {
         "name": "dense_1:0",
         "dataType": "Float32",
-        "shape": []
+        "shape": [
+          "?",
+          "3"
+        ]
       }
     ],
     "sampleWeightSlice": {
