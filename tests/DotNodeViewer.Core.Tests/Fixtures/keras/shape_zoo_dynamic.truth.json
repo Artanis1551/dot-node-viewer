@@ -1,0 +1,44 @@
+{
+  "modelId": "keras-shape_zoo_dynamic",
+  "format": "Keras",
+  "modelType": "Functional",
+  "primarySubgraph": {
+    "name": "main",
+    "nodeCount": 5,
+    "layerOutputShapes": {
+      "image": [
+        "?",
+        "?",
+        "?",
+        3
+      ],
+      "conv_same": [
+        "?",
+        "?",
+        "?",
+        4
+      ],
+      "conv_valid": [
+        "?",
+        "?",
+        "?",
+        4
+      ],
+      "maxpool": [
+        "?",
+        "?",
+        "?",
+        4
+      ],
+      "gap": [
+        "?",
+        4
+      ],
+      "head": [
+        "?",
+        2
+      ]
+    }
+  },
+  "unsupportedShapeLayerClasses": []
+}

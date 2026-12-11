@@ -226,7 +226,7 @@ internal sealed class KerasFormatReader : IModelFormatReader
                 // Special handling for InputLayer
                 if (string.Equals(layerClass, "InputLayer", StringComparison.OrdinalIgnoreCase))
                 {
-                    TensorShape inputShape = ParseInputShape(lConfig);
+                    TensorShape? inputShape = ParseInputShape(lConfig);
                     string dtypeStr = lConfig.TryGetProperty("dtype", out var dt) && dt.ValueKind == JsonValueKind.String
                         ? dt.GetString() ?? "float32"
                         : "float32";
@@ -272,16 +272,32 @@ internal sealed class KerasFormatReader : IModelFormatReader
 
                 // Wire input ports
                 List<NodePort> nodeInputs = [];
+                List<TensorShape?> inputShapes = [];
                 for (int i = 0; i < inputTensorNames.Count; i++)
                 {
                     string inName = inputTensorNames[i];
                     string portName = inputTensorNames.Count == 1 ? "input" : $"input_{i}";
                     if (!tensorCatalog.TryGetValue(inName, out var inEdge))
                     {
-                        inEdge = new TensorEdge(inName, new TensorDescriptor(DataType.Float32, TensorShape.Scalar), TensorKind.Activation);
+                        inEdge = new TensorEdge(inName, new TensorDescriptor(DataType.Float32, null), TensorKind.Activation);
                         tensorCatalog[inName] = inEdge;
                     }
                     nodeInputs.Add(new NodePort(portName, [inEdge]));
+                    inputShapes.Add(inEdge.Descriptor.Shape);
+                }
+
+                // Keras records input shapes on the first layer (batch_input_shape) or in build_config; use them where upstream is unknown.
+                IReadOnlyList<TensorShape?> recordedInputs = KerasShapeInference.ReadRecordedInputShapes(lElem, lConfig);
+                for (int i = 0; i < recordedInputs.Count; i++)
+                {
+                    if (i >= inputShapes.Count)
+                    {
+                        inputShapes.Add(recordedInputs[i]);
+                    }
+                    else if (inputShapes[i] is null)
+                    {
+                        inputShapes[i] = recordedInputs[i];
+                    }
                 }
 
                 // Bind HDF5 weights as initializers
@@ -290,24 +306,40 @@ internal sealed class KerasFormatReader : IModelFormatReader
                     BindLayerWeights(layerName, layerClass, hdf5, tensorCatalog, nodeInputs);
                 }
 
-                // Create layer output tensor
-                string outputTensorName = $"{layerName}:0";
-                DataType outType = DataType.Float32;
-                var outEdge = new TensorEdge(outputTensorName, new TensorDescriptor(outType, TensorShape.Scalar), TensorKind.Activation);
-                tensorCatalog[outputTensorName] = outEdge;
-                List<NodePort> nodeOutputs = [new NodePort("output", [outEdge])];
-
                 // Handle nested sub-models
-                if ((string.Equals(layerClass, "Sequential", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(layerClass, "Functional", StringComparison.OrdinalIgnoreCase)) &&
-                    lConfig.TryGetProperty("layers", out _))
+                TensorShape? nestedOutputShape = null;
+                bool isNestedModel = (string.Equals(layerClass, "Sequential", StringComparison.OrdinalIgnoreCase) ||
+                                      string.Equals(layerClass, "Functional", StringComparison.OrdinalIgnoreCase)) &&
+                                     lConfig.TryGetProperty("layers", out _);
+                if (isNestedModel)
                 {
                     var nestedGraph = BuildGraphFromJsonConfig(lElem, hdf5, metadata, diagnostics, cancellationToken);
                     if (nestedGraph.PrimarySubgraph != null)
                     {
                         attributes.Add(new NodeAttribute("subgraph", new AttributeValue.Graph(nestedGraph.PrimarySubgraph)));
+                        nestedOutputShape = nestedGraph.PrimarySubgraph.Outputs.Count > 0 &&
+                                            nestedGraph.PrimarySubgraph.Outputs[0].Tensors.Count > 0
+                            ? nestedGraph.PrimarySubgraph.Outputs[0].Tensors[0].Descriptor.Shape
+                            : null;
                     }
                 }
+
+                // Create layer output tensor
+                TensorShape? outputShape = nestedOutputShape;
+                if (!isNestedModel)
+                {
+                    outputShape = KerasShapeInference.Infer(layerClass, lConfig, inputShapes, out KerasShapeInference.Outcome outcome);
+                    if (outcome == KerasShapeInference.Outcome.Unsupported)
+                    {
+                        AddUnsupportedShapeDiagnostic(diagnostics, layerClass);
+                    }
+                }
+
+                string outputTensorName = $"{layerName}:0";
+                DataType outType = DataType.Float32;
+                var outEdge = new TensorEdge(outputTensorName, new TensorDescriptor(outType, outputShape), TensorKind.Activation);
+                tensorCatalog[outputTensorName] = outEdge;
+                List<NodePort> nodeOutputs = [new NodePort("output", [outEdge])];
 
                 nodes.Add(new GraphNode(layerName, opInfo, nodeInputs, nodeOutputs, attributes));
                 previousLayerOutputTensor = outputTensorName;
@@ -327,7 +359,7 @@ internal sealed class KerasFormatReader : IModelFormatReader
                         string tName = $"{lName}:0";
                         if (!tensorCatalog.TryGetValue(tName, out var inEdge))
                         {
-                            inEdge = new TensorEdge(tName, new TensorDescriptor(DataType.Float32, TensorShape.Scalar), TensorKind.GraphInput);
+                            inEdge = new TensorEdge(tName, new TensorDescriptor(DataType.Float32, null), TensorKind.GraphInput);
                             tensorCatalog[tName] = inEdge;
                         }
                         graphInputs.Add(new GraphPort(lName, [inEdge]));
@@ -345,7 +377,7 @@ internal sealed class KerasFormatReader : IModelFormatReader
                         string tName = $"{lName}:0";
                         if (!tensorCatalog.TryGetValue(tName, out var outEdge))
                         {
-                            outEdge = new TensorEdge(tName, new TensorDescriptor(DataType.Float32, TensorShape.Scalar), TensorKind.GraphOutput);
+                            outEdge = new TensorEdge(tName, new TensorDescriptor(DataType.Float32, null), TensorKind.GraphOutput);
                             tensorCatalog[tName] = outEdge;
                         }
                         graphOutputs.Add(new GraphPort(lName, [outEdge]));
@@ -565,7 +597,17 @@ internal sealed class KerasFormatReader : IModelFormatReader
         return null;
     }
 
-    private static TensorShape ParseInputShape(JsonElement lConfig)
+    private static void AddUnsupportedShapeDiagnostic(List<ParseDiagnostic> diagnostics, string layerClass)
+    {
+        string message = $"Output shape inference is not available for Keras layer '{layerClass}'; its output and downstream shapes that depend on it are left unknown.";
+        if (!diagnostics.Any(d => string.Equals(d.Code, "DNV_KERAS_SHAPE_UNSUPPORTED", StringComparison.Ordinal) &&
+                                  string.Equals(d.Message, message, StringComparison.Ordinal)))
+        {
+            diagnostics.Add(new ParseDiagnostic(DiagnosticSeverity.Info, "DNV_KERAS_SHAPE_UNSUPPORTED", message));
+        }
+    }
+
+    private static TensorShape? ParseInputShape(JsonElement lConfig)
     {
         JsonElement shapeElem = default;
         if (lConfig.TryGetProperty("batch_shape", out var bs) && bs.ValueKind == JsonValueKind.Array)
@@ -583,7 +625,7 @@ internal sealed class KerasFormatReader : IModelFormatReader
 
         if (shapeElem.ValueKind != JsonValueKind.Array)
         {
-            return TensorShape.Scalar;
+            return null;
         }
 
         List<TensorDimension> dims = [];

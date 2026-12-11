@@ -60,6 +60,16 @@
         ],
         "byteLength": 8
       }
-    ]
+    ],
+    "layerOutputShapes": {
+      "dense_1": [
+        "?",
+        8
+      ],
+      "dense_2": [
+        "?",
+        2
+      ]
+    }
   }
 }

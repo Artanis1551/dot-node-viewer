@@ -66,6 +66,22 @@
         ],
         "byteLength": 12
       }
-    ]
+    ],
+    "layerOutputShapes": {
+      "conv_1": [
+        "?",
+        8,
+        8,
+        2
+      ],
+      "flatten_1": [
+        "?",
+        128
+      ],
+      "dense_1": [
+        "?",
+        3
+      ]
+    }
   }
 }

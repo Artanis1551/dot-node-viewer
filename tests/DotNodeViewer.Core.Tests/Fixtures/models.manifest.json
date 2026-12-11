@@ -277,6 +277,39 @@
       "expectedSnapshot": "Fixtures/keras/tiny_weights_only.expected.json"
     },
     {
+      "id": "keras-shape_zoo_cnn",
+      "format": "keras",
+      "fileName": "shape_zoo_cnn.keras",
+      "tier": "committed",
+      "relativePath": "Fixtures/keras/shape_zoo_cnn.keras",
+      "sourceUrl": null,
+      "sha256": "0405bef3896d3ad1e284faa09856af696abe0974fdd87c3d34ec11f7f923fe54",
+      "byteLength": 174254,
+      "expectedSnapshot": "Fixtures/keras/shape_zoo_cnn.expected.json"
+    },
+    {
+      "id": "keras-shape_zoo_dynamic",
+      "format": "keras",
+      "fileName": "shape_zoo_dynamic.keras",
+      "tier": "committed",
+      "relativePath": "Fixtures/keras/shape_zoo_dynamic.keras",
+      "sourceUrl": null,
+      "sha256": "4b4f81bc1dfe77cb772a9470b232a6c1e4b891b4f38d5a234afe7dd93b708902",
+      "byteLength": 26961,
+      "expectedSnapshot": "Fixtures/keras/shape_zoo_dynamic.expected.json"
+    },
+    {
+      "id": "keras-shape_zoo_sequence",
+      "format": "keras",
+      "fileName": "shape_zoo_sequence.keras",
+      "tier": "committed",
+      "relativePath": "Fixtures/keras/shape_zoo_sequence.keras",
+      "sourceUrl": null,
+      "sha256": "db95e2bbff2d7efa101ecf1e608dc44380865389265dfe4c2f075651898b86f3",
+      "byteLength": 92868,
+      "expectedSnapshot": "Fixtures/keras/shape_zoo_sequence.expected.json"
+    },
+    {
       "id": "mlir-tiny_stablehlo",
       "format": "mlir",
       "fileName": "tiny_stablehlo.mlir",
